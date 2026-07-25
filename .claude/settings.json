@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "Skill(claude-api)",
-      "Skill(claude-api:*)"
+      "Skill(claude-api:*)",
+      "Bash(npm i *)",
+      "Bash(npx tsx *)",
+      "Bash(npm uninstall *)",
+      "Bash(node --env-file=.env.local -e \"console.log\\(!!process.env.ANTHROPIC_API_KEY\\)\")"
     ]
   }
 }
