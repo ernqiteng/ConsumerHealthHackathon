@@ -5,11 +5,8 @@ import AttentionCard from "@/components/AttentionCard";
 import ConfirmationTrail from "@/components/ConfirmationTrail";
 import PatientHeader from "@/components/PatientHeader";
 import PacingStrip from "@/components/PacingStrip";
-import {
-  completePrescriptionCall,
-  initialActions,
-  schedulePrescriptionCall,
-} from "@/lib/mockApi";
+import { initialActions, schedulePrescriptionCall } from "@/lib/mockApi";
+import type { Action } from "@/lib/types";
 
 type PatientContext = {
   patientId: string;
@@ -50,14 +47,33 @@ export default function Home() {
     ]);
   }, []);
 
-  const handleCallCompleted = useCallback(() => {
-    setActions((currentActions) => [
-      completePrescriptionCall(),
-      ...currentActions.filter(
-        (action) => action.id !== "live-prescription-call"
-      ),
-    ]);
-  }, []);
+  const handleCallCompleted = useCallback(
+    (result: { actionId: string; summary: string | null; transcript: string | null }) => {
+      setActions((currentActions) => {
+        const withoutPlaceholder = currentActions.filter(
+          (action) => action.id !== "live-prescription-call"
+        );
+        const placeholder = currentActions.find(
+          (action) => action.id === "live-prescription-call"
+        );
+        const realAction: Action = {
+          id: result.actionId,
+          patient_id: patientContext?.patientId ?? placeholder?.patient_id ?? "",
+          type: "prescription_chase",
+          status: "completed",
+          scheduled_for: placeholder?.scheduled_for ?? null,
+          rescheduled_from: null,
+          call_brief: placeholder?.call_brief ?? null,
+          conversation_id: null,
+          confirmation_transcript: result.transcript,
+          summary: result.summary,
+          created_at: new Date().toISOString(),
+        };
+        return [realAction, ...withoutPlaceholder];
+      });
+    },
+    [patientContext]
+  );
 
   return (
     <main className="min-h-screen bg-surface px-5 py-8 text-ink sm:px-10">

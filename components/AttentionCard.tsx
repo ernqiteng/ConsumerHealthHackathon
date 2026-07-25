@@ -19,12 +19,18 @@ const KUNO_MESSAGE =
   "I noticed a few missed evening doses recently — no judgment. What got in the way?";
 const KUNO_WORDS = KUNO_MESSAGE.split(" ");
 
+type CallResult = {
+  actionId: string;
+  summary: string | null;
+  transcript: string | null;
+};
+
 type AttentionCardProps = {
   patientId: string | null;
   providerId: string | null;
   providerName: string;
   onCallScheduled: () => void;
-  onCallCompleted: () => void;
+  onCallCompleted: (result: CallResult) => void;
 };
 
 export default function AttentionCard({
@@ -128,9 +134,9 @@ export default function AttentionCard({
         actionId={actionId}
         providerName={providerName}
         onRetry={placeCall}
-        onComplete={({ summary }) => {
+        onComplete={({ summary, transcript }) => {
           setCallSummary(summary);
-          onCallCompleted();
+          onCallCompleted({ actionId, summary, transcript });
           setState("completed");
         }}
       />

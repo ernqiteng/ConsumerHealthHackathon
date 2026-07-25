@@ -33,8 +33,23 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
 
   useEffect(() => {
     let cancelled = false;
+    let inFlight = false;
 
     const poll = async () => {
+      // setInterval doesn't wait for the previous poll() to resolve — if the
+      // server-side confirmAction() call (getConversation + Haiku) takes
+      // longer than the 2.5s tick, an overlapping poll would otherwise ask
+      // the server to confirm the same action twice concurrently.
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        await pollOnce();
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const pollOnce = async () => {
       const res = await fetch(`/api/actions/${actionId}`);
       if (!res.ok || cancelled) return;
       const data: ActionRow = await res.json();
