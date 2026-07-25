@@ -1,16 +1,29 @@
+"use client";
+
+import { useState } from "react";
 import AttentionCard from "@/components/AttentionCard";
 import ConfirmationTrail from "@/components/ConfirmationTrail";
 import PatientHeader from "@/components/PatientHeader";
 import PacingStrip from "@/components/PacingStrip";
+import { initialActions, schedulePrescriptionCall } from "@/lib/mockApi";
 
 export default function Home() {
+  const [actions, setActions] = useState(initialActions);
+
+  function handleCallScheduled() {
+    setActions((currentActions) => [
+      schedulePrescriptionCall(),
+      ...currentActions,
+    ]);
+  }
+
   return (
     <main className="min-h-screen bg-[#f7f5f0] px-5 py-8 text-[#17211f] sm:px-10">
       <div className="mx-auto max-w-6xl space-y-6">
         <PatientHeader />
         <PacingStrip />
-        <AttentionCard />
-        <ConfirmationTrail />
+        <AttentionCard onCallScheduled={handleCallScheduled} />
+        <ConfirmationTrail actions={actions} />
       </div>
     </main>
   );

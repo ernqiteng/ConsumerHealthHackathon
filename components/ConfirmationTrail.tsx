@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Phone,
 } from "lucide-react";
+import type { DemoAction } from "@/lib/mockApi";
 
 const actions = [
   {
@@ -37,7 +38,13 @@ const actions = [
   },
 ];
 
-export default function ConfirmationTrail() {
+type ConfirmationTrailProps = {
+  actions: DemoAction[];
+};
+
+export default function ConfirmationTrail({
+  actions,
+}: ConfirmationTrailProps) {
   const [openTranscript, setOpenTranscript] = useState<string | null>(null);
 
   return (
@@ -50,7 +57,7 @@ export default function ConfirmationTrail() {
 
       <div className="mt-6 space-y-4">
         {actions.map((action) => {
-          const Icon = action.icon;
+          const Icon = action.status === "Completed" ? Phone : CalendarCheck;
           const isOpen = openTranscript === action.id;
 
           return (

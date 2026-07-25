@@ -5,7 +5,13 @@ import { HeartHandshake, MessageCircle, PhoneCall } from "lucide-react";
 
 type CheckInState = "notice" | "chat" | "access" | "handoff" | "scheduled";
 
-export default function AttentionCard() {
+type AttentionCardProps = {
+  onCallScheduled: () => void;
+};
+
+export default function AttentionCard({
+  onCallScheduled,
+}: AttentionCardProps) {
   const [state, setState] = useState<CheckInState>("notice");
 
   if (state === "handoff") {
@@ -65,7 +71,10 @@ export default function AttentionCard() {
           repeat authorisation for propranolol.
         </p>
         <button
-          onClick={() => setState("scheduled")}
+          onClick={() => {
+            onCallScheduled();
+            setState("scheduled");
+            }}
           className="mt-5 rounded-xl bg-[#17685f] px-5 py-3 font-medium text-white transition hover:bg-[#10554e]"
         >
           Yes, make the call
