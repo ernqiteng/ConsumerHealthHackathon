@@ -412,15 +412,12 @@ export function assertUrgencyFromJuno(brief: { urgency_wording: string }, urgenc
 }
 ```
 
-### ✅ CHECKPOINT 7
+### ✅ CHECKPOINT 7 — verified passing
+Write `scripts/test-guardrail-helpers.ts` exercising all three exports (`containsClinicalContent` on both a clinical and a plain-logistics string, `assertLogisticsOnly` allowing a valid type and throwing on an invalid one, `assertUrgencyFromJuno` allowing matching wording and throwing on a mismatch), then:
 ```bash
-node -e "
-const { containsClinicalContent } = require('./lib/engine/guardrails.ts');
-console.log(containsClinicalContent('You should see a doctor about this'));   // expect true
-console.log(containsClinicalContent('I have sent the request to the GP'));   // expect false
-"
+npx tsx --env-file=.env.local scripts/test-guardrail-helpers.ts
 ```
-(Or write a tiny `scripts/test-guardrail-helpers.ts` with `tsx` if the inline `node -e` fights with TS — either way, both assertions must print correctly before moving on.)
+Prints `PASS` with every individual assertion logged `ok`. All 10 checks must pass — not just the two shown in earlier drafts of this step — since `assertLogisticsOnly` and `assertUrgencyFromJuno` are exactly the functions `act.ts` (Step 10) relies on to enforce the pacing/urgency guardrails, and an untested guardrail is not a guardrail.
 
 ---
 
