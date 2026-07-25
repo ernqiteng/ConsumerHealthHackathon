@@ -42,8 +42,8 @@ Live at `https://kuno-two.vercel.app`. Verified for real: homepage returns real 
 ### 4. ~~Register the post-call webhook + find the real signing secret~~ — done
 Registered via `POST /v1/workspace/webhooks`, linked to the agent via `PATCH /v1/convai/settings`, and confirmed live (`post_call_webhook_id` is no longer `null`). Real secret obtained: `wsec_1f3f4a682a4a3e718e4ac646128770534675dfeedf6f7c4b878ed27e90c518aa` — added to `.env.local`. The signature-verification code's scheme (guessed at build time) was checked against a reference implementation and is confirmed correct; hardened to accept multiple `v0=` values in one header. **Your action:** add `ELEVENLABS_WEBHOOK_SECRET=wsec_1f3f4a682a4a3e718e4ac646128770534675dfeedf6f7c4b878ed27e90c518aa` to Vercel's project → Settings → Environment Variables, then redeploy (Vercel doesn't pick up new env vars on an existing deployment without one). Still to actually test: place one real call and confirm the `actions` row updates automatically via the webhook, not just via polling.
 
-### 5. Settle which branch the team keeps building on
-Raised by ernqi in their own `todo2.md`, still unresolved: `ayo`, `ernqi`, and `main` have all diverged and been cross-merged in different combinations. Agree on one branch (`main`, most likely, now that everything's converged onto `ayo`) before the next round of parallel work forks things again.
+### 5. ~~Settle which branch the team keeps building on~~ — done
+`main` is the trunk. Everyone builds features on their own branch, then merges back into `main` when a feature's done — `main` is already up to date with everything from `ayo` as of this merge. Don't build directly on `main`; branch off it, merge back into it.
 
 ### 6. Once #1 and #2 are done: a full live run through the actual product
 Not a script — click through the real dashboard: notice fires automatically → real check-in conversation → real call placed → confirmation trail updates live via Realtime. This is the point where Flow 1's last checklist item actually gets checked off for real.
