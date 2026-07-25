@@ -2,27 +2,18 @@
 
 import { motion } from "framer-motion";
 import { ShieldCheck } from "lucide-react";
+import { mockActions, mockPacingSchedule } from "@/lib/mocks";
+import { actionTypeLabel } from "@/lib/actionLabels";
 
-const pacingDays = [
-  { label: "Today", date: "25", protected: false },
-  {
-    label: "Sun",
-    date: "26",
-    protected: true,
-    reason: "Post-flare recovery — Juno pacing",
-    movedFrom: true,
-  },
-  { label: "Mon", date: "27", protected: false, action: true },
-  {
-    label: "Tue",
-    date: "28",
-    protected: true,
-    reason: "Low HRV — Garmin sync",
-  },
-  { label: "Wed", date: "29", protected: false },
-  { label: "Thu", date: "30", protected: false },
-  { label: "Fri", date: "31", protected: false },
-];
+const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function formatDay(dateStr: string, isToday: boolean) {
+  const parsed = new Date(`${dateStr}T00:00:00`);
+  return {
+    label: isToday ? "Today" : WEEKDAY_LABELS[parsed.getDay()],
+    date: String(parsed.getDate()),
+  };
+}
 
 export default function PacingStrip() {
   return (
@@ -38,48 +29,54 @@ export default function PacingStrip() {
       </div>
 
       <div className="grid grid-cols-7 gap-2">
-        {pacingDays.map((day) => (
-          <div
-            key={day.label}
-            className={`min-h-36 rounded-2xl border p-3 ${
-              day.protected
-                ? "border-[#edcf9c] bg-[#fff4df]"
-                : "border-[#e6e5e1] bg-[#fafaf8]"
-            }`}
-          >
-            <p className="text-xs font-medium text-[#66706d]">{day.label}</p>
-            <p className="mt-1 text-lg font-semibold">{day.date}</p>
+        {mockPacingSchedule.map((day, index) => {
+          const { label, date } = formatDay(day.date, index === 0);
+          const actionHere = mockActions.find((a) => a.scheduled_for === day.date);
+          const movedFromHere = mockActions.find((a) => a.rescheduled_from === day.date);
 
-            {day.protected && (
-              <div className="mt-4">
-                <p className="flex items-center gap-1 text-xs font-medium text-[#a76618]">
-                  <ShieldCheck size={13} />
-                  Protected rest
-                </p>
-                <p className="mt-1 text-xs leading-4 text-[#9b6a2f]">
-                  {day.reason}
-                </p>
-              </div>
-            )}
+          return (
+            <div
+              key={day.id}
+              className={`min-h-36 rounded-2xl border p-3 ${
+                day.protected
+                  ? "border-[#edcf9c] bg-[#fff4df]"
+                  : "border-[#e6e5e1] bg-[#fafaf8]"
+              }`}
+            >
+              <p className="text-xs font-medium text-[#66706d]">{label}</p>
+              <p className="mt-1 text-lg font-semibold">{date}</p>
 
-            {day.movedFrom && (
-              <div className="mt-4 rounded-lg border border-dashed border-[#d6a45e] px-2 py-1 text-xs text-[#9b6a2f] opacity-60 line-through">
-                Prescription call
-              </div>
-            )}
+              {day.protected && (
+                <div className="mt-4">
+                  <p className="flex items-center gap-1 text-xs font-medium text-[#a76618]">
+                    <ShieldCheck size={13} />
+                    Protected rest
+                  </p>
+                  <p className="mt-1 text-xs leading-4 text-[#9b6a2f]">
+                    {day.reason}
+                  </p>
+                </div>
+              )}
 
-            {day.action && (
-              <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4, duration: 0.45 }}
-                className="mt-4 rounded-lg bg-[#17685f] px-2 py-2 text-xs font-medium text-white shadow-sm"
-              >
-                Prescription call
-              </motion.div>
-            )}
-          </div>
-        ))}
+              {movedFromHere && (
+                <div className="mt-4 rounded-lg border border-dashed border-[#d6a45e] px-2 py-1 text-xs text-[#9b6a2f] opacity-60 line-through">
+                  {actionTypeLabel[movedFromHere.type]}
+                </div>
+              )}
+
+              {actionHere && (
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.4, duration: 0.45 }}
+                  className="mt-4 rounded-lg bg-[#17685f] px-2 py-2 text-xs font-medium text-white shadow-sm"
+                >
+                  {actionTypeLabel[actionHere.type]}
+                </motion.div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       <motion.p
