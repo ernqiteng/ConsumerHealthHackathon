@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type SubmitEvent } from "react";
 import { motion } from "framer-motion";
 import { HeartHandshake, MessageCircle, PhoneCall } from "lucide-react";
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport, isTextUIPart, isToolUIPart, getToolName, type UIMessage } from "ai";
 import LiveCallView from "@/components/LiveCallView";
 
 type CheckInState =
@@ -13,11 +15,8 @@ type CheckInState =
   | "calling"
   | "completed";
 
-type ChatPhase = "typing" | "revealed";
-
 const KUNO_MESSAGE =
   "I noticed a few missed evening doses recently — no judgment. What got in the way?";
-const KUNO_WORDS = KUNO_MESSAGE.split(" ");
 
 type CallResult = {
   actionId: string;
@@ -41,13 +40,64 @@ export default function AttentionCard({
   onCallCompleted,
 }: AttentionCardProps) {
   const [state, setState] = useState<CheckInState>("notice");
-  const [chatPhase, setChatPhase] = useState<ChatPhase>("typing");
-  const [revealedWords, setRevealedWords] = useState(0);
   const [inputValue, setInputValue] = useState("");
   const [actionId, setActionId] = useState<string | null>(null);
   const [callError, setCallError] = useState<string | null>(null);
   const [placingCall, setPlacingCall] = useState(false);
   const [callSummary, setCallSummary] = useState<string | null>(null);
+
+  // The transport's body is resolved per-request, so read patientId through a
+  // ref — the Chat instance is created once, before /api/patient resolves.
+  const patientIdRef = useRef(patientId);
+  patientIdRef.current = patientId;
+
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport({
+        api: "/api/checkin",
+        body: () => ({ patientId: patientIdRef.current }),
+      }),
+    [],
+  );
+
+  // Kuno's opener is seeded (not generated) so the notice→chat transition is
+  // instant; everything after it is a real streamed Claude exchange. Typed
+  // explicitly so useChat's generic doesn't over-narrow from the literal.
+  const seededMessages: UIMessage[] = [
+    {
+      id: "kuno-opener",
+      role: "assistant",
+      parts: [{ type: "text", text: KUNO_MESSAGE }],
+    },
+  ];
+
+  const { messages, sendMessage, status } = useChat<UIMessage>({
+    transport,
+    messages: seededMessages,
+  });
+
+  // Transition out of the chat when the engine's tools fire: classify_barrier
+  // with an access barrier → offer the call; handoff_to_juno → step back.
+  useEffect(() => {
+    for (const message of messages) {
+      if (message.role !== "assistant") continue;
+      for (const part of message.parts) {
+        if (!isToolUIPart(part) || part.state !== "output-available") continue;
+        const toolName = getToolName(part);
+        if (toolName === "handoff_to_juno") {
+          setState("handoff");
+          return;
+        }
+        if (toolName === "classify_barrier") {
+          const barrier = (part.output as { barrier?: string } | undefined)?.barrier;
+          if (barrier === "access") {
+            setState("access");
+            return;
+          }
+        }
+      }
+    }
+  }, [messages]);
 
   const placeCall = async () => {
     if (!patientId || !providerId) return;
@@ -79,31 +129,13 @@ export default function AttentionCard({
     }
   };
 
-  useEffect(() => {
-    if (state !== "chat" || chatPhase !== "typing") return;
-
-    const typingTimer = window.setTimeout(() => {
-      setChatPhase("revealed");
-    }, 900);
-
-    return () => window.clearTimeout(typingTimer);
-  }, [state, chatPhase]);
-
-  useEffect(() => {
-    if (chatPhase !== "revealed" || revealedWords >= KUNO_WORDS.length) return;
-
-    const wordTimer = window.setTimeout(() => {
-      setRevealedWords((current) => current + 1);
-    }, 55);
-
-    return () => window.clearTimeout(wordTimer);
-  }, [chatPhase, revealedWords]);
+  const chatBusy = status === "submitted" || status === "streaming";
 
   const handleFreeTextSubmit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (!inputValue.trim()) return;
+    if (!inputValue.trim() || chatBusy) return;
+    sendMessage({ text: inputValue.trim() });
     setInputValue("");
-    setState("access");
   };
 
   if (state === "handoff") {
@@ -193,7 +225,7 @@ export default function AttentionCard({
   }
 
   if (state === "chat") {
-    const messageRevealed = chatPhase === "revealed" && revealedWords >= KUNO_WORDS.length;
+    const showQuickReplies = messages.length === 1 && !chatBusy;
 
     return (
       <section className="rounded-3xl border border-accent-border bg-accent-tint-soft p-6 shadow-sm">
@@ -201,68 +233,87 @@ export default function AttentionCard({
           <MessageCircle size={16} />
           Kuno check-in
         </p>
-        <div className="mt-4 max-w-2xl rounded-2xl bg-white p-4 leading-7 text-ink shadow-sm">
-          {chatPhase === "typing" ? (
-            <div className="flex gap-1 py-1">
-              {[0, 1, 2].map((dot) => (
-                <motion.span
-                  key={dot}
-                  className="h-2 w-2 rounded-full bg-ink-subtle"
-                  animate={{ y: [0, -4, 0] }}
-                  transition={{
-                    duration: 0.8,
-                    repeat: Infinity,
-                    delay: dot * 0.15,
-                    ease: "easeInOut",
-                  }}
-                />
-              ))}
+
+        <div className="mt-4 max-w-2xl space-y-3">
+          {messages.map((message) => {
+            const text = message.parts
+              .filter(isTextUIPart)
+              .map((part) => part.text)
+              .join("");
+            if (!text.trim()) return null;
+            return (
+              <div
+                key={message.id}
+                className={
+                  message.role === "user"
+                    ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-accent px-4 py-3 leading-7 text-white shadow-sm"
+                    : "w-fit max-w-[85%] rounded-2xl bg-white p-4 leading-7 text-ink shadow-sm"
+                }
+              >
+                {text}
+              </div>
+            );
+          })}
+
+          {status === "submitted" && (
+            <div className="w-fit rounded-2xl bg-white p-4 shadow-sm">
+              <div className="flex gap-1 py-1">
+                {[0, 1, 2].map((dot) => (
+                  <motion.span
+                    key={dot}
+                    className="h-2 w-2 rounded-full bg-ink-subtle"
+                    animate={{ y: [0, -4, 0] }}
+                    transition={{
+                      duration: 0.8,
+                      repeat: Infinity,
+                      delay: dot * 0.15,
+                      ease: "easeInOut",
+                    }}
+                  />
+                ))}
+              </div>
             </div>
-          ) : (
-            KUNO_WORDS.slice(0, revealedWords).join(" ")
           )}
         </div>
 
-        {messageRevealed && (
-          <>
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <button
-                onClick={() => setState("access")}
-                className="rounded-xl border border-accent-border bg-white px-4 py-3 text-left text-sm font-medium text-accent-ink transition hover:bg-accent-tint"
-              >
-                I couldn&apos;t get my prescription
-              </button>
-              <button
-                onClick={() => setState("access")}
-                className="rounded-xl border border-accent-border bg-white px-4 py-3 text-left text-sm font-medium text-accent-ink transition hover:bg-accent-tint"
-              >
-                My routine was disrupted
-              </button>
-              <button
-                onClick={() => setState("handoff")}
-                className="rounded-xl border border-juno-border bg-white px-4 py-3 text-left text-sm font-medium text-juno transition hover:bg-juno-tint"
-              >
-                I&apos;m feeling overwhelmed
-              </button>
-            </div>
-
-            <form onSubmit={handleFreeTextSubmit} className="mt-4 flex gap-2">
-              <input
-                value={inputValue}
-                onChange={(event) => setInputValue(event.target.value)}
-                placeholder="Or type what happened…"
-                className="flex-1 rounded-xl border border-accent-border bg-white px-4 py-3 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent"
-              />
-              <button
-                type="submit"
-                disabled={!inputValue.trim()}
-                className="rounded-xl bg-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-accent-strong disabled:opacity-40"
-              >
-                Send
-              </button>
-            </form>
-          </>
+        {showQuickReplies && (
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <button
+              onClick={() => sendMessage({ text: "I couldn't get my prescription" })}
+              className="rounded-xl border border-accent-border bg-white px-4 py-3 text-left text-sm font-medium text-accent-ink transition hover:bg-accent-tint"
+            >
+              I couldn&apos;t get my prescription
+            </button>
+            <button
+              onClick={() => sendMessage({ text: "My routine was disrupted" })}
+              className="rounded-xl border border-accent-border bg-white px-4 py-3 text-left text-sm font-medium text-accent-ink transition hover:bg-accent-tint"
+            >
+              My routine was disrupted
+            </button>
+            <button
+              onClick={() => sendMessage({ text: "I'm feeling really overwhelmed by all of this" })}
+              className="rounded-xl border border-juno-border bg-white px-4 py-3 text-left text-sm font-medium text-juno transition hover:bg-juno-tint"
+            >
+              I&apos;m feeling overwhelmed
+            </button>
+          </div>
         )}
+
+        <form onSubmit={handleFreeTextSubmit} className="mt-4 flex gap-2">
+          <input
+            value={inputValue}
+            onChange={(event) => setInputValue(event.target.value)}
+            placeholder="Or type what happened…"
+            className="flex-1 rounded-xl border border-accent-border bg-white px-4 py-3 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent"
+          />
+          <button
+            type="submit"
+            disabled={!inputValue.trim() || chatBusy}
+            className="rounded-xl bg-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-accent-strong disabled:opacity-40"
+          >
+            Send
+          </button>
+        </form>
       </section>
     );
   }
@@ -278,11 +329,7 @@ export default function AttentionCard({
         want, take care of the practical next step.
       </p>
       <button
-        onClick={() => {
-          setChatPhase("typing");
-          setRevealedWords(0);
-          setState("chat");
-        }}
+        onClick={() => setState("chat")}
         className="mt-5 rounded-xl bg-accent px-5 py-3 font-medium text-white transition hover:bg-accent-strong"
       >
         Start check-in
