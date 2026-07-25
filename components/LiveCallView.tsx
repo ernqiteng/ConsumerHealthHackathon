@@ -3,57 +3,68 @@
 import { useEffect, useRef, useState } from "react";
 import { PhoneCall, PhoneOff, RotateCcw } from "lucide-react";
 
-const transcript = [
-  "Kuno: Hello, I’m Kuno, calling on Maya Chen’s behalf about her repeat prescription authorisation for propranolol 20mg.",
-  "Receptionist: Of course — let me check that for you.",
-  "Kuno: Thank you. The request was delayed, and Maya is due to run out soon.",
-  "Receptionist: I can see it here. I’ll send it to the prescribing team today.",
-  "Kuno: Thank you for confirming.",
-];
+type ActionRow = {
+  status: string;
+  call_brief: string | null;
+  confirmation_transcript: string | null;
+  summary: string | null;
+};
 
 type CallOutcome = "connecting" | "live" | "failed";
 
 type LiveCallViewProps = {
-  onComplete: () => void;
+  actionId: string;
+  providerName: string;
+  onComplete: (result: { summary: string | null; transcript: string | null }) => void;
+  onRetry: () => void;
 };
 
-export default function LiveCallView({ onComplete }: LiveCallViewProps) {
+export default function LiveCallView({ actionId, providerName, onComplete, onRetry }: LiveCallViewProps) {
   const [outcome, setOutcome] = useState<CallOutcome>("connecting");
   const [seconds, setSeconds] = useState(0);
-  const [visibleTurns, setVisibleTurns] = useState(1);
-  const attempt = useRef(0);
-
-  useEffect(() => {
-    if (outcome !== "connecting") return;
-
-    const connectTimer = window.setTimeout(() => {
-      setOutcome("live");
-    }, 700);
-
-    return () => window.clearTimeout(connectTimer);
-  }, [outcome]);
+  const [brief, setBrief] = useState<Record<string, string> | null>(null);
+  const completedRef = useRef(false);
 
   useEffect(() => {
     if (outcome !== "live") return;
+    const timer = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [outcome]);
 
-    const timer = window.setInterval(() => {
-      setSeconds((current) => current + 1);
-    }, 1000);
+  useEffect(() => {
+    let cancelled = false;
 
-    const transcriptTimer = window.setInterval(() => {
-      setVisibleTurns((current) => Math.min(current + 1, transcript.length));
-    }, 1600);
+    const poll = async () => {
+      const res = await fetch(`/api/actions/${actionId}`);
+      if (!res.ok || cancelled) return;
+      const data: ActionRow = await res.json();
+      if (cancelled) return;
 
-    const finishTimer = window.setTimeout(() => {
-      onComplete();
-    }, 8500);
+      if (data.call_brief) {
+        try {
+          setBrief(JSON.parse(data.call_brief));
+        } catch {
+          // call_brief wasn't valid JSON — leave the details panel empty rather than crash the poll.
+        }
+      }
 
-    return () => {
-      window.clearInterval(timer);
-      window.clearInterval(transcriptTimer);
-      window.clearTimeout(finishTimer);
+      if (data.status === "completed" && !completedRef.current) {
+        completedRef.current = true;
+        onComplete({ summary: data.summary, transcript: data.confirmation_transcript });
+      } else if (data.status === "failed") {
+        setOutcome("failed");
+      } else if (data.status === "calling" || data.status === "scheduled" || data.status === "proposed") {
+        setOutcome("live");
+      }
     };
-  }, [outcome, onComplete]);
+
+    poll();
+    const interval = window.setInterval(poll, 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [actionId, onComplete]);
 
   const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
   const remainingSeconds = String(seconds % 60).padStart(2, "0");
@@ -68,25 +79,21 @@ export default function LiveCallView({ onComplete }: LiveCallViewProps) {
               Call couldn&apos;t connect
             </p>
             <h2 className="mt-1 text-2xl font-semibold">
-              Kuno is retrying, or can switch to a backup contact method.
+              Kuno can retry, or switch to a backup contact method.
             </h2>
             <p className="mt-3 max-w-2xl leading-7 text-danger-ink">
-              Riverside GP Practice didn&apos;t pick up. Nothing was said, and
-              no action has been taken yet.
+              {providerName} didn&apos;t pick up. Nothing was said, and no action has been taken yet.
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
               <button
-                onClick={() => {
-                  attempt.current += 1;
-                  setOutcome("connecting");
-                }}
+                onClick={onRetry}
                 className="flex items-center gap-2 rounded-xl bg-accent px-5 py-3 font-medium text-white transition hover:bg-accent-strong"
               >
                 <RotateCcw size={16} />
                 Retry call
               </button>
               <button
-                onClick={onComplete}
+                onClick={() => onComplete({ summary: null, transcript: null })}
                 className="rounded-xl border border-danger-border bg-white px-5 py-3 font-medium text-danger-ink transition hover:bg-danger-tint"
               >
                 Switch to backup
@@ -103,18 +110,9 @@ export default function LiveCallView({ onComplete }: LiveCallViewProps) {
       <section className="rounded-3xl border border-accent-border bg-accent-tint-soft p-6 shadow-sm">
         <p className="flex items-center gap-2 text-sm font-medium text-accent-ink">
           <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-accent" />
-          Connecting to Riverside GP Practice…
+          Connecting to {providerName}…
         </p>
         <h2 className="mt-1 text-2xl font-semibold">Kuno is dialling in.</h2>
-
-        {process.env.NODE_ENV !== "production" && (
-          <button
-            onClick={() => setOutcome("failed")}
-            className="mt-4 text-xs text-ink-subtle underline decoration-dotted hover:text-ink-muted"
-          >
-            (dev) simulate failed connection
-          </button>
-        )}
       </section>
     );
   }
@@ -125,36 +123,27 @@ export default function LiveCallView({ onComplete }: LiveCallViewProps) {
         <div>
           <p className="flex items-center gap-2 text-sm font-medium text-accent-ink">
             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-accent" />
-            On call with Riverside GP Practice
+            On call with {providerName}
           </p>
-          <h2 className="mt-1 text-2xl font-semibold">Kuno is handling this for Maya.</h2>
+          <h2 className="mt-1 text-2xl font-semibold">Kuno is handling this.</h2>
         </div>
         <div className="rounded-xl bg-white px-3 py-2 font-mono text-sm text-accent shadow-sm">
           {minutes}:{remainingSeconds}
         </div>
       </div>
 
-      <details className="mt-5 rounded-xl border border-accent-border bg-white p-4">
-        <summary className="cursor-pointer font-medium text-accent">
-          What Kuno is going to say
-        </summary>
-        <p className="mt-3 leading-6 text-ink-muted">
-          Kuno is requesting a repeat prescription authorisation for
-          propranolol 20mg and will only discuss this practical request.
-        </p>
-      </details>
-
-      <div className="mt-5 max-h-56 space-y-3 overflow-y-auto rounded-xl border border-accent-border bg-white p-4">
-        {transcript.slice(0, visibleTurns).map((line) => (
-          <p key={line} className="text-sm leading-6 text-ink-muted">
-            {line}
-          </p>
-        ))}
-      </div>
+      {brief?.request && (
+        <details className="mt-5 rounded-xl border border-accent-border bg-white p-4">
+          <summary className="cursor-pointer font-medium text-accent">
+            What Kuno is going to say
+          </summary>
+          <p className="mt-3 leading-6 text-ink-muted">{brief.request}</p>
+        </details>
+      )}
 
       <p className="mt-4 flex items-center gap-2 text-sm text-ink-muted">
         <PhoneCall size={16} className="text-accent" />
-        Live transcript updating…
+        Waiting for the call to finish…
       </p>
     </section>
   );
