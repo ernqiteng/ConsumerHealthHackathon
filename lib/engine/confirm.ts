@@ -35,6 +35,14 @@ export async function summarizeAndConfirm(actionId: string, transcript: Transcri
     summary = textBlock?.type === "text" ? textBlock.text : "Call completed.";
   }
 
+  // Guard against a real race: overlapping polls (LiveCallView's poll() isn't
+  // awaited before the next setInterval tick fires) or the poll and the
+  // post-call webhook both landing around the same time can both reach here
+  // for the same action while status is still "calling". Haiku's summary
+  // isn't deterministic, so without this guard the second write silently
+  // overwrites the first with different wording. Only the write that finds
+  // status still "calling" actually commits — everyone else's update matches
+  // zero rows and no-ops, so whichever call wins is permanent.
   const { error } = await supabaseAdmin
     .from("actions")
     .update({
@@ -42,7 +50,8 @@ export async function summarizeAndConfirm(actionId: string, transcript: Transcri
       confirmation_transcript: transcriptText,
       summary,
     })
-    .eq("id", actionId);
+    .eq("id", actionId)
+    .eq("status", "calling");
   if (error) throw error;
 
   return { summary, transcriptText };
