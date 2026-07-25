@@ -1,4 +1,5 @@
 import AttentionCard from "@/components/AttentionCard";
+import ConfirmationTrail from "@/components/ConfirmationTrail";
 import PatientHeader from "@/components/PatientHeader";
 import PacingStrip from "@/components/PacingStrip";
 
@@ -9,18 +10,7 @@ export default function Home() {
         <PatientHeader />
         <PacingStrip />
         <AttentionCard />
-
-        <section className="rounded-3xl border border-[#e4e1da] bg-white p-6 shadow-sm">
-          <p className="text-sm font-medium text-[#26756b]">
-            Confirmation trail
-          </p>
-          <h2 className="mt-1 text-xl font-semibold">
-            Nothing to confirm yet
-          </h2>
-          <p className="mt-2 text-[#66706d]">
-            Kuno only acts when there&apos;s something worth doing.
-          </p>
-        </section>
+        <ConfirmationTrail />
       </div>
     </main>
   );
