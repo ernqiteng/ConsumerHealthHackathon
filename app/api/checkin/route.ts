@@ -1,14 +1,15 @@
-import { streamText, tool, stepCountIs } from "ai";
+import { streamText, tool, stepCountIs, convertToModelMessages, type UIMessage } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { CHECKIN_SYSTEM_PROMPT } from "@/lib/engine/checkin-prompt";
 import { buildHistoryBlock } from "@/lib/engine/checkin";
+import { resolveProposedAction } from "@/lib/engine/resolveNotice";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const { messages, patientId } = await req.json();
+  const { messages, patientId, proposedActionId } = await req.json();
   const historyBlock = await buildHistoryBlock(patientId);
 
   const result = streamText({
@@ -21,7 +22,8 @@ export async function POST(req: Request) {
         providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
       },
     ],
-    messages,
+    // useChat sends UIMessage[] (parts-based); streamText needs ModelMessage[].
+    messages: await convertToModelMessages(messages as UIMessage[]),
     tools: {
       classify_barrier: tool({
         description: "Record the root cause of the missed dose once you're confident.",
@@ -30,7 +32,14 @@ export async function POST(req: Request) {
           evidence: z.string(),
         }),
         execute: async ({ barrier, evidence }) => {
-          return { recorded: true, barrier, evidence };
+          // Only the access barrier leads onward to a call — every other
+          // barrier ends here, so the originating notice is resolved now.
+          // For access, resolution happens in /api/act once the patient
+          // actually consents to the call; if they never do, the proposed
+          // row correctly remains.
+          const resolved = barrier !== "access";
+          if (resolved) await resolveProposedAction(proposedActionId);
+          return { recorded: true, barrier, evidence, resolved };
         },
       }),
       handoff_to_juno: tool({
@@ -47,6 +56,7 @@ export async function POST(req: Request) {
             status: "handed_back",
             summary: `Kuno handed this back to Juno: ${note}`,
           });
+          await resolveProposedAction(proposedActionId);
           return { handed_back: true, reason };
         },
       }),

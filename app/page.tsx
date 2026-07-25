@@ -1,78 +1,48 @@
-"use client";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import Dashboard from "@/components/Dashboard";
+import type { Action, PacingDay, Patient, Provider } from "@/lib/types";
 
-import { useCallback, useEffect, useState } from "react";
-import AttentionCard from "@/components/AttentionCard";
-import ConfirmationTrail from "@/components/ConfirmationTrail";
-import PatientHeader from "@/components/PatientHeader";
-import PacingStrip from "@/components/PacingStrip";
-import {
-  completePrescriptionCall,
-  initialActions,
-  schedulePrescriptionCall,
-} from "@/lib/mockApi";
+// Initial data comes from Supabase at request time — never prerender a
+// build-time snapshot of a live patient dashboard.
+export const dynamic = "force-dynamic";
 
-type PatientContext = {
-  patientId: string;
-  providerId: string;
-  providerName: string;
-};
+export default async function Home() {
+  // Single-patient demo (see description.md's non-goals — no auth/multi-patient).
+  const { data: patient, error: patientError } = await supabaseAdmin
+    .from("patients")
+    .select("*")
+    .limit(1)
+    .single();
+  if (patientError || !patient) {
+    throw new Error("No patient found — has supabase/seed.sql been run?");
+  }
 
-export default function Home() {
-  const [actions, setActions] = useState(initialActions);
-  const [patientContext, setPatientContext] = useState<PatientContext | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/patient")
-      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
-      .then((data) => {
-        if (!cancelled) {
-          setPatientContext({
-            patientId: data.patientId,
-            providerId: data.providerId,
-            providerName: data.providerName,
-          });
-        }
-      })
-      .catch(() => {
-        // Leave patientContext null — AttentionCard disables the call button
-        // until real IDs are available (e.g. Supabase not seeded yet).
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleCallScheduled = useCallback(() => {
-    setActions((currentActions) => [
-      schedulePrescriptionCall(),
-      ...currentActions,
-    ]);
-  }, []);
-
-  const handleCallCompleted = useCallback(() => {
-    setActions((currentActions) => [
-      completePrescriptionCall(),
-      ...currentActions.filter(
-        (action) => action.id !== "live-prescription-call"
-      ),
-    ]);
-  }, []);
+  const today = new Date().toISOString().slice(0, 10);
+  const [providerRes, pacingRes, actionsRes] = await Promise.all([
+    supabaseAdmin.from("providers").select("*").eq("type", "gp_practice").limit(1).single(),
+    supabaseAdmin
+      .from("pacing_schedule")
+      .select("*")
+      .eq("patient_id", patient.id)
+      .gte("date", today)
+      .order("date", { ascending: true })
+      .limit(7),
+    supabaseAdmin
+      .from("actions")
+      .select("*")
+      .eq("patient_id", patient.id)
+      .order("created_at", { ascending: false }),
+  ]);
+  if (providerRes.error || !providerRes.data) {
+    throw new Error("No gp_practice provider found — has supabase/seed.sql been run?");
+  }
 
   return (
-    <main className="min-h-screen bg-surface px-5 py-8 text-ink sm:px-10">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <PatientHeader />
-        <PacingStrip />
-        <AttentionCard
-          patientId={patientContext?.patientId ?? null}
-          providerId={patientContext?.providerId ?? null}
-          providerName={patientContext?.providerName ?? "Riverside GP Practice"}
-          onCallScheduled={handleCallScheduled}
-          onCallCompleted={handleCallCompleted}
-        />
-        <ConfirmationTrail actions={actions} />
-      </div>
-    </main>
+    <Dashboard
+      patient={patient as Patient}
+      provider={providerRes.data as Provider}
+      pacing={(pacingRes.data ?? []) as PacingDay[]}
+      initialActions={(actionsRes.data ?? []) as Action[]}
+    />
   );
 }

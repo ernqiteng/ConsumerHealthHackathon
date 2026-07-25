@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { ShieldCheck } from "lucide-react";
-import { mockActions, mockPacingSchedule } from "@/lib/mocks";
+import type { Action, PacingDay } from "@/lib/types";
 import { actionTypeLabel } from "@/lib/actionLabels";
 
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -15,8 +15,16 @@ function formatDay(dateStr: string, isToday: boolean) {
   };
 }
 
-export default function PacingStrip() {
-  const dateToIndex = new Map(mockPacingSchedule.map((day, index) => [day.date, index]));
+type PacingStripProps = {
+  pacing: PacingDay[];
+  actions: Action[];
+};
+
+export default function PacingStrip({ pacing, actions }: PacingStripProps) {
+  const dateToIndex = new Map(pacing.map((day, index) => [day.date, index]));
+  const anyRescheduled = actions.some(
+    (a) => a.rescheduled_from && dateToIndex.has(a.rescheduled_from),
+  );
 
   return (
     <section className="rounded-3xl border border-card-border bg-card p-6 shadow-sm">
@@ -31,10 +39,10 @@ export default function PacingStrip() {
       </div>
 
       <div className="grid grid-cols-7 gap-2">
-        {mockPacingSchedule.map((day, index) => {
+        {pacing.map((day, index) => {
           const { label, date } = formatDay(day.date, index === 0);
-          const actionHere = mockActions.find((a) => a.scheduled_for === day.date);
-          const movedFromHere = mockActions.find((a) => a.rescheduled_from === day.date);
+          const actionHere = actions.find((a) => a.scheduled_for === day.date);
+          const movedFromHere = actions.find((a) => a.rescheduled_from === day.date);
 
           const originIndex = actionHere?.rescheduled_from
             ? dateToIndex.get(actionHere.rescheduled_from)
@@ -92,14 +100,16 @@ export default function PacingStrip() {
         })}
       </div>
 
-      <motion.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 1.1 }}
-        className="mt-4 text-sm font-medium text-accent-ink"
-      >
-        Moved off a protected rest day.
-      </motion.p>
+      {anyRescheduled && (
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 1.1 }}
+          className="mt-4 text-sm font-medium text-accent-ink"
+        >
+          Moved off a protected rest day.
+        </motion.p>
+      )}
     </section>
   );
 }

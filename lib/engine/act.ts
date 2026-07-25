@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { supabaseAdmin } from "../supabase/admin";
 import { placeOutboundCall } from "../elevenlabs";
 import { assertLogisticsOnly, assertUrgencyFromJuno } from "./guardrails";
+import { resolveProposedAction } from "./resolveNotice";
 import type { ActionType } from "../types";
 
 const client = new Anthropic();
@@ -103,6 +104,7 @@ export async function runAction(opts: {
   type: ActionType;
   providerPhone: string;
   brief: Record<string, string>;
+  proposedActionId?: string;
 }) {
   assertLogisticsOnly({ type: opts.type });
 
@@ -121,6 +123,11 @@ export async function runAction(opts: {
     .select()
     .single();
   if (error) throw error;
+
+  // The real action row now exists, so the originating notice is redundant —
+  // resolve it here rather than after the call, so a failed call doesn't
+  // leave both rows behind.
+  await resolveProposedAction(opts.proposedActionId);
 
   await supabaseAdmin.from("actions").update({ status: "calling" }).eq("id", action.id);
 

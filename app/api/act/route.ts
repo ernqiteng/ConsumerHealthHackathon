@@ -15,7 +15,8 @@ const REQUEST_KIND: Partial<Record<ActionType, "prescription_authorisation" | "a
 // call brief, checks pacing, and places the real outbound call via
 // lib/engine/act.ts.
 export async function POST(req: Request) {
-  const { patientId, providerId, type, medication, urgencySignal, flareSummary } = await req.json();
+  const { patientId, providerId, type, medication, urgencySignal, flareSummary, proposedActionId } =
+    await req.json();
 
   const requestKind = REQUEST_KIND[type as ActionType];
   if (!patientId || !providerId || !requestKind) {
@@ -49,6 +50,7 @@ export async function POST(req: Request) {
     type: type as ActionType,
     providerPhone: provider.phone_number,
     brief,
+    proposedActionId,
   });
 
   return Response.json({ actionId, conversationId });
