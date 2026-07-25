@@ -30,7 +30,7 @@ export default function PacingStrip() {
         <ShieldCheck className="text-protected" />
       </div>
 
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-7">
         {mockPacingSchedule.map((day, index) => {
           const { label, date } = formatDay(day.date, index === 0);
           const actionHere = mockActions.find((a) => a.scheduled_for === day.date);
