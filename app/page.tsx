@@ -25,7 +25,7 @@ export default function Home() {
     setActions((currentActions) => [
       completePrescriptionCall(),
       ...currentActions.filter(
-        (action) => action.id !== "scheduled-prescription-call"
+        (action) => action.id !== "live-prescription-call"
       ),
     ]);
   }, []);
