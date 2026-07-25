@@ -2,15 +2,24 @@
 
 import { useState } from "react";
 import { HeartHandshake, MessageCircle, PhoneCall } from "lucide-react";
+import LiveCallView from "@/components/LiveCallView";
 
-type CheckInState = "notice" | "chat" | "access" | "handoff" | "scheduled";
+type CheckInState =
+  | "notice"
+  | "chat"
+  | "access"
+  | "handoff"
+  | "calling"
+  | "completed";
 
 type AttentionCardProps = {
   onCallScheduled: () => void;
+  onCallCompleted: () => void;
 };
 
 export default function AttentionCard({
   onCallScheduled,
+  onCallCompleted,
 }: AttentionCardProps) {
   const [state, setState] = useState<CheckInState>("notice");
 
@@ -36,20 +45,31 @@ export default function AttentionCard({
     );
   }
 
-  if (state === "scheduled") {
+  if (state === "calling") {
+    return (
+        <LiveCallView
+        onComplete={() => {
+            onCallCompleted();
+            setState("completed");
+        }}
+        />
+    );
+    }
+
+  if (state === "completed") {
     return (
       <section className="rounded-3xl border border-[#c8dfd9] bg-[#eaf5f1] p-6 shadow-sm">
         <div className="flex items-start gap-3">
           <PhoneCall className="mt-1 text-[#17685f]" />
           <div>
             <p className="text-sm font-medium text-[#26756b]">
-              Call scheduled safely
+              Call completed
             </p>
             <h2 className="mt-1 text-2xl font-semibold">
-              Kuno will call Riverside GP Practice on Monday.
+              Riverside GP Practice confirmed the request.
             </h2>
             <p className="mt-3 leading-7 text-[#3d5751]">
-              The call was moved off your protected recovery day.
+              The repeat prescription authorisation for propranolol will be processed today.
             </p>
           </div>
         </div>
@@ -73,7 +93,7 @@ export default function AttentionCard({
         <button
           onClick={() => {
             onCallScheduled();
-            setState("scheduled");
+            setState("calling");
             }}
           className="mt-5 rounded-xl bg-[#17685f] px-5 py-3 font-medium text-white transition hover:bg-[#10554e]"
         >
