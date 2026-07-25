@@ -4,11 +4,7 @@ Everything in `tasks-ai-voice.md` Steps 0–17 that could be built and tested by
 
 ---
 
-## 1. Git — push your work
-7 commits are sitting locally, not yet on `origin/ayo`. Your team can't see any of today's progress until this happens.
-```bash
-git push
-```
+## 1. Git — push your work ✅ DONE
 
 ---
 
@@ -23,13 +19,13 @@ Twilio places the call cleanly, but ElevenLabs never joins it ("No answer" despi
 
 ---
 
-## 3. Fix the ElevenLabs agent's actual configuration
-Found by inspecting the live agent via API — two real gaps, neither touched by my code changes since editing the live agent wasn't something I should do without your sign-off:
+## 3. Fix the ElevenLabs agent's actual configuration ✅ DONE
 
-- **The system prompt is still the generic default** (`"You are a helpful assistant."`) — only `first_message: "Hi I am Kuno"` carries any Kuno identity at all. The real persona (introduces itself, states the logistics-only goal, deflects clinical questions — see `tasks-ai-voice.md` B2 or `ai.md` Step 8's persona notes) needs to actually be pasted into the agent's prompt field in the ElevenLabs dashboard.
-- **The agent runs on `gemini-2.5-flash`**, not Claude, for its live conversational layer. This isn't necessarily wrong (the project's own design has Claude do only the *pre-call* reasoning — which is genuinely true and verified in this codebase — while ElevenLabs' own layer drives the live call), but it's a decision the team should make deliberately, not discover during judge Q&A about "is this all Claude?" Confirm this is intentional, or switch it.
+Fixed directly via the ElevenLabs API (PATCH `/v1/convai/agents/{agent_id}`), verified with a fresh `GET` afterward (not just trusting the PATCH response — its response body has a quirk where `phone_numbers` shows empty even though the real assignment is untouched, confirmed separately via `/v1/convai/phone-numbers`):
 
-I can make both of these edits via the ElevenLabs API myself if you'd rather — just say so.
+- **System prompt** replaced the generic default with the real Kuno persona: introduces itself, states the logistics-only goal, deflects anything clinical ("I can't speak to that — that's between the patient and their clinician"), confirms the outcome before ending the call.
+- **LLM switched from `gemini-2.5-flash` to `claude-sonnet-5`** — tried as an isolated PATCH first to see if it would even validate; it did, first try, no error. Now the live conversational layer runs on Claude too, not just the pre-call reasoning.
+- Confirmed nothing else got clobbered by the partial updates: `tool_ids`, `built_in_tools`, `first_message`, and the phone number assignment are all exactly as they were.
 
 ---
 
