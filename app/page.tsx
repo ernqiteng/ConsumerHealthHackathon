@@ -79,7 +79,7 @@ export default function Home() {
     <main className="min-h-screen bg-surface px-5 py-8 text-ink sm:px-10">
       <div className="mx-auto max-w-6xl space-y-6">
         <PatientHeader />
-        <PacingStrip />
+        <PacingStrip patientId={patientContext?.patientId ?? null} />
         <AttentionCard
           patientId={patientContext?.patientId ?? null}
           providerId={patientContext?.providerId ?? null}
