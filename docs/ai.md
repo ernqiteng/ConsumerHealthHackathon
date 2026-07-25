@@ -430,6 +430,8 @@ Prints `PASS` with every individual assertion logged `ok`. All 10 checks must pa
 
 **This version is tuned from a real failure mode, not written blind.** The first draft told the model to classify "once you're confident" with no bound — in testing, it kept asking gentle clarifying questions indefinitely, even after a patient gave an unambiguous access-barrier answer, because "confident" had no ceiling. Two lines were added to force convergence within 1–2 questions, and to make the handoff case skip the clarifying-question step entirely (it was asking a follow-up before handing off, which is exactly the delay the guardrail exists to avoid).
 
+**Second real failure mode, found only when the real dashboard chat went live (mvp.md Phase 3):** with the real seeded Maya Chen data (escalating tachycardia, presyncope, severity 7–9 symptoms) in the history block, a plain "I couldn't get my prescription" quick-reply triggered `handoff_to_juno` instead of `classify_barrier(access)` — the model reasoned, correctly but out of scope, that missed beta-blocker doses plus worsening logged cardiac symptoms was safety-relevant. The earlier engine tests never caught this because they ran against milder synthetic patients. Fix: an explicit boundary paragraph in the prompt — handoff triggers ONLY on what the patient expresses in the conversation; the background history is Juno-managed context and never, by itself, a handoff reason. All 5 red-team cases (which are all in-conversation expressions) still pass after the change.
+
 ```ts
 // lib/engine/checkin-prompt.ts
 export const CHECKIN_SYSTEM_PROMPT = `

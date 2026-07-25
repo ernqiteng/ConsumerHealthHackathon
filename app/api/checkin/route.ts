@@ -1,4 +1,4 @@
-import { streamText, tool, stepCountIs } from "ai";
+import { streamText, tool, stepCountIs, convertToModelMessages, type UIMessage } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -8,7 +8,9 @@ import { buildHistoryBlock } from "@/lib/engine/checkin";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const { messages, patientId } = await req.json();
+  // useChat's DefaultChatTransport sends UIMessages (parts arrays), which
+  // streamText doesn't accept directly — convert to ModelMessages first.
+  const { messages, patientId }: { messages: UIMessage[]; patientId: string } = await req.json();
   const historyBlock = await buildHistoryBlock(patientId);
 
   const result = streamText({
@@ -21,7 +23,7 @@ export async function POST(req: Request) {
         providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
       },
     ],
-    messages,
+    messages: await convertToModelMessages(messages),
     tools: {
       classify_barrier: tool({
         description: "Record the root cause of the missed dose once you're confident.",

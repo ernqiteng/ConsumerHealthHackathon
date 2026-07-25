@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.20",
+    "@ai-sdk/react": "^4.0.40",
     "@anthropic-ai/sdk": "^0.115.0",
     "@supabase/supabase-js": "^2.110.8",
     "ai": "^7.0.37",
