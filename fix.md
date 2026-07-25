@@ -23,7 +23,9 @@ npx create-next-app@latest kuno --typescript --tailwind --eslint --app --import-
 
 ---
 
-## Fix 2 — `actions` table needs a `conversation_id` column
+## Fix 2 — `actions` table needs a `conversation_id` column ✅ APPLIED
+
+**Status: done.** The column was missing from the live Supabase schema (confirmed via a real `INSERT` error — `"Could not find the 'conversation_id' column of 'actions' in the schema cache"` — while building/testing `lib/engine/act.ts` and the post-call webhook), and has now been added via `alter table actions add column conversation_id text;`. `lib/engine/act.ts`'s `runAction` already writes to it; the webhook route (`app/api/elevenlabs/webhook/route.ts`) reads by it. Leaving the rest of this entry as-is for reference on *why* it's needed.
 
 **Files:** `implementation.md` (`Action` type in `lib/types.ts`), `tasks-backend-data.md` (A2 schema), `tasks-ai-voice.md` (B5 step 4)
 

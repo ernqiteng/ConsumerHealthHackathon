@@ -780,18 +780,29 @@ const client = new Anthropic();
 export async function summarizeAndConfirm(actionId: string, transcript: TranscriptTurn[]) {
   const transcriptText = formatTranscript(transcript);
 
-  const response = await client.messages.create({
-    model: "claude-haiku-4-5",
-    max_tokens: 300,
-    messages: [
-      {
-        role: "user",
-        content: `Write one short, plain-language paragraph summarizing what happened on this call, for a patient to read. No jargon. Start with "Kuno called...".\n\nTranscript:\n${transcriptText}`,
-      },
-    ],
-  });
-  const textBlock = response.content.find((b) => b.type === "text");
-  const summary = textBlock?.type === "text" ? textBlock.text : "Call completed.";
+  // Guard the degenerate empty-transcript case explicitly — found via real
+  // testing in Step 17 (a conversation that never actually connected):
+  // sending an empty transcript to Haiku produced a confused meta-response
+  // ("I don't see a transcript included...") instead of a coherent summary.
+  // A real completed call always has turns; this is only a fallback for the
+  // genuinely-nothing-happened case.
+  let summary: string;
+  if (!transcriptText.trim()) {
+    summary = "Kuno placed the call, but no conversation was recorded — please check the call status.";
+  } else {
+    const response = await client.messages.create({
+      model: "claude-haiku-4-5",
+      max_tokens: 300,
+      messages: [
+        {
+          role: "user",
+          content: `Write one short, plain-language paragraph summarizing what happened on this call, for a patient to read. No jargon. Start with "Kuno called...".\n\nTranscript:\n${transcriptText}`,
+        },
+      ],
+    });
+    const textBlock = response.content.find((b) => b.type === "text");
+    summary = textBlock?.type === "text" ? textBlock.text : "Call completed.";
+  }
 
   const { error } = await supabaseAdmin
     .from("actions")
@@ -953,32 +964,79 @@ The route itself (16a) is fully tested and working. The agent-side tool registra
 
 `app/api/elevenlabs/webhook/route.ts` receives ElevenLabs' post-call event once deployed to Vercel, as a faster alternative to polling.
 
+**Design note: look up the action by `conversation_id`, don't trust an `action_id` field in the payload.** An earlier draft of this step assumed the webhook payload would carry our own internal `action_id` directly — but there's no way to confirm ElevenLabs' payload shape carries that (we never told them about it), and `runAction` already stores `conversation_id` on the row. Querying `actions` by `conversation_id` is strictly more reliable: it only depends on a field we've already confirmed exists in `GET /v1/convai/conversations/{id}` responses (Step 5), not on an unverified webhook-specific field.
+
 ```ts
 // app/api/elevenlabs/webhook/route.ts
+import { createHmac, timingSafeEqual } from "crypto";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { confirmAction } from "@/lib/engine/confirm";
 
 export const runtime = "nodejs";
 
+// ⚠️ UNVERIFIED: no safe way to confirm ElevenLabs' real signature scheme
+// without creating a live webhook subscription and receiving a real
+// delivery — this wasn't done. This is a common "timestamp.body ->
+// HMAC-SHA256" pattern as a starting point; verify against ElevenLabs' own
+// docs before trusting it in the demo. Polling (Step 5's
+// waitForCompletion, already proven working) is the primary path — this
+// webhook is a latency optimization on top of it, not a replacement.
+function verifySignature(rawBody: string, signatureHeader: string | null, secret: string): boolean {
+  if (!signatureHeader) return false;
+  const parts = Object.fromEntries(signatureHeader.split(",").map((kv) => kv.split("=") as [string, string]));
+  const timestamp = parts.t;
+  const providedHash = parts.v0;
+  if (!timestamp || !providedHash) return false;
+  const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
+  const expectedBuf = Buffer.from(expected);
+  const providedBuf = Buffer.from(providedHash);
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return timingSafeEqual(expectedBuf, providedBuf);
+}
+
 export async function POST(req: Request) {
   const rawBody = await req.text();
 
-  // ⚠️ VERIFY the signature header name and HMAC scheme against ElevenLabs'
-  // current webhook docs before trusting this in the demo — implementations
-  // of this kind commonly use a header like `ElevenLabs-Signature` with a
-  // `t=...,v0=...` value (timestamp + HMAC-SHA256 of `timestamp.body`).
-  // If you can't confirm the exact scheme in time, fall back to polling
-  // (Step 5's waitForCompletion) for the demo and treat this as a nice-to-have.
+  const secret = process.env.ELEVENLABS_WEBHOOK_SECRET;
+  if (secret) {
+    const signatureHeader = req.headers.get("elevenlabs-signature");
+    if (!verifySignature(rawBody, signatureHeader, secret)) {
+      return new Response("invalid signature", { status: 401 });
+    }
+  }
+  // Skipped entirely if ELEVENLABS_WEBHOOK_SECRET isn't set — fine for
+  // local/dev testing, NOT fine for the deployed demo.
 
-  const payload = JSON.parse(rawBody);
-  const { conversation_id, action_id } = payload; // field names: verify against actual payload
+  let payload: any;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return new Response("invalid JSON", { status: 400 });
+  }
 
-  await confirmAction(action_id, conversation_id);
+  const conversationId: string | undefined = payload.conversation_id ?? payload.data?.conversation_id;
+  if (!conversationId) return new Response("no conversation_id in payload", { status: 400 });
+
+  const { data: action, error } = await supabaseAdmin
+    .from("actions")
+    .select("id")
+    .eq("conversation_id", conversationId)
+    .single();
+  if (error || !action) return new Response(`no action found for conversation_id ${conversationId}`, { status: 404 });
+
+  await confirmAction(action.id, conversationId);
   return new Response("ok", { status: 200 });
 }
 ```
 
-### ✅ CHECKPOINT 17
-Trigger a real call after deploying; the webhook fires and the `actions` row updates without your code polling for it. If you can't get signature verification confirmed in time, **ship with polling as primary** (it already works from Step 5) and treat the webhook as a stretch — don't let this block the demo.
+**Real gap found while building this — check it applies to your DB too:** `actions.conversation_id` did not exist in the live Supabase schema at all, even though `runAction` (Step 10) already writes to it and `fix.md` #2 already flagged the fix. Confirmed via a real `INSERT` returning `"Could not find the 'conversation_id' column of 'actions' in the schema cache"` — PostgREST's standard error for a genuinely missing column, not a fluke. If your `runAction` calls would fail the moment a real call completes, this is why — run `alter table actions add column conversation_id text;` (nullable, purely additive, safe on a populated table too).
+
+Write `scripts/test-webhook.ts` against a running dev server (`npx next dev`, not `--env-file` — see Step 16a's note). You don't need a live webhook delivery to test the meaningful logic: reuse a **real** (if contentless) `conversation_id` from any earlier test call — even one where the agent never connected — and `curl`/`fetch` the route directly with `{"conversation_id": "..."}` as the body, leaving `ELEVENLABS_WEBHOOK_SECRET` unset so signature verification is skipped (matches the documented dev behavior). This exercises the real `getConversation` fetch and real Haiku summarization, not just a mocked call.
+
+### ✅ CHECKPOINT 17 — verified passing (business logic; signature scheme still unverified)
+All three cases pass against a real (if empty) conversation: `400` on a missing `conversation_id`, `404` on an unknown one, `200` plus a full DB update (via the real ElevenLabs fetch and real Haiku call) on the real one. One more real bug surfaced by this exact test: an empty transcript produced a confused Haiku meta-response ("I don't see a transcript included...") instead of a coherent summary — fixed with an explicit empty-transcript guard in `summarizeAndConfirm` (Step 12) that returns a plain fallback message instead of calling the model on nothing.
+
+**Still not verified: the actual signature scheme, and a live webhook delivery from ElevenLabs.** If you can't confirm the exact scheme in time, **ship with polling as primary** (it already works from Step 5) and treat the webhook as a stretch — don't let this block the demo.
 
 ---
 
