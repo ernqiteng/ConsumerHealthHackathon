@@ -60,6 +60,7 @@ export async function draftCallBrief(input: {
       {
         role: "user",
         content: [
+          `The caller's name is Kuno — the opening must introduce it as "Kuno", never "Juno" (Juno is a separate product the patient uses; the two are easy to confuse).`,
           `Patient: ${input.patientName}`,
           input.medication ? `Medication: ${input.medication}` : null,
           `Call goal: ${
