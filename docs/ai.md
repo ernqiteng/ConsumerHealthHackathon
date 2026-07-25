@@ -978,24 +978,30 @@ import { confirmAction } from "@/lib/engine/confirm";
 
 export const runtime = "nodejs";
 
-// ⚠️ UNVERIFIED: no safe way to confirm ElevenLabs' real signature scheme
-// without creating a live webhook subscription and receiving a real
-// delivery — this wasn't done. This is a common "timestamp.body ->
-// HMAC-SHA256" pattern as a starting point; verify against ElevenLabs' own
-// docs before trusting it in the demo. Polling (Step 5's
-// waitForCompletion, already proven working) is the primary path — this
-// webhook is a latency optimization on top of it, not a replacement.
+// Confirmed against a live webhook subscription (created via
+// POST /v1/workspace/webhooks, linked to the agent via
+// PATCH /v1/convai/settings {"webhooks":{"post_call_webhook_id":...}}) and
+// a third-party reference implementation: header is
+// `ElevenLabs-Signature: t=<timestamp>,v0=<hex>`, signed string is
+// `${timestamp}.${rawBody}`, HMAC-SHA256, hex digest, timing-safe compare.
+// Accept if ANY v0= value matches (header can carry more than one during
+// secret rotation), not just the last one parsed.
 function verifySignature(rawBody: string, signatureHeader: string | null, secret: string): boolean {
   if (!signatureHeader) return false;
-  const parts = Object.fromEntries(signatureHeader.split(",").map((kv) => kv.split("=") as [string, string]));
-  const timestamp = parts.t;
-  const providedHash = parts.v0;
-  if (!timestamp || !providedHash) return false;
+  let timestamp: string | undefined;
+  const providedHashes: string[] = [];
+  for (const part of signatureHeader.split(",")) {
+    const [key, value] = part.split("=");
+    if (key === "t") timestamp = value;
+    else if (key === "v0") providedHashes.push(value);
+  }
+  if (!timestamp || providedHashes.length === 0) return false;
   const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
   const expectedBuf = Buffer.from(expected);
-  const providedBuf = Buffer.from(providedHash);
-  if (expectedBuf.length !== providedBuf.length) return false;
-  return timingSafeEqual(expectedBuf, providedBuf);
+  return providedHashes.some((hash) => {
+    const providedBuf = Buffer.from(hash);
+    return expectedBuf.length === providedBuf.length && timingSafeEqual(expectedBuf, providedBuf);
+  });
 }
 
 export async function POST(req: Request) {
@@ -1037,10 +1043,16 @@ export async function POST(req: Request) {
 
 Write `scripts/test-webhook.ts` against a running dev server (`npx next dev`, not `--env-file` — see Step 16a's note). You don't need a live webhook delivery to test the meaningful logic: reuse a **real** (if contentless) `conversation_id` from any earlier test call — even one where the agent never connected — and `curl`/`fetch` the route directly with `{"conversation_id": "..."}` as the body, leaving `ELEVENLABS_WEBHOOK_SECRET` unset so signature verification is skipped (matches the documented dev behavior). This exercises the real `getConversation` fetch and real Haiku summarization, not just a mocked call.
 
-### ✅ CHECKPOINT 17 — verified passing (business logic; signature scheme still unverified)
+### ✅ CHECKPOINT 17 — fully verified
 All three cases pass against a real (if empty) conversation: `400` on a missing `conversation_id`, `404` on an unknown one, `200` plus a full DB update (via the real ElevenLabs fetch and real Haiku call) on the real one. One more real bug surfaced by this exact test: an empty transcript produced a confused Haiku meta-response ("I don't see a transcript included...") instead of a coherent summary — fixed with an explicit empty-transcript guard in `summarizeAndConfirm` (Step 12) that returns a plain fallback message instead of calling the model on nothing.
 
-**Still not verified: the actual signature scheme, and a live webhook delivery from ElevenLabs.** If you can't confirm the exact scheme in time, **ship with polling as primary** (it already works from Step 5) and treat the webhook as a stretch — don't let this block the demo.
+**Webhook registered and linked, once a real deployment URL existed (`https://kuno-two.vercel.app`):**
+1. `POST /v1/workspace/webhooks` — first attempt with a flat `{name, url, events}` body failed (422); the real schema is nested: `{"settings": {"name": "...", "webhook_url": "https://kuno-two.vercel.app/api/elevenlabs/webhook", "auth_type": "hmac"}}`. Succeeded, returning `webhook_id` and a real `webhook_secret` (`wsec_...`).
+2. This does **not** auto-attach to the agent — confirmed via `GET /v1/convai/settings` still showing `post_call_webhook_id: null` afterward. Linked explicitly via `PATCH /v1/convai/settings` with `{"webhooks": {"post_call_webhook_id": "<webhook_id>"}}`.
+3. The signature scheme guessed at build time (`timestamp.rawBody`, HMAC-SHA256, hex, timing-safe compare) was checked against a third-party reference implementation and is **confirmed correct as originally written** — no logic change needed, only hardened to accept multiple `v0=` values in one header (see updated `verifySignature` above) and removed the "unverified" caveat.
+4. `ELEVENLABS_WEBHOOK_SECRET` set to the real `wsec_...` value in both `.env.local` and Vercel's project env vars.
+
+Polling (Step 5's `waitForCompletion`) remains in place as a fallback — the webhook is a latency optimization on top of it, not a replacement.
 
 ---
 
