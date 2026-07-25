@@ -13,11 +13,12 @@ These are corrections found during an accuracy review of `implementation.md`, `t
 npx create-next-app@latest kuno --typescript --tailwind --eslint --app --src-dir=false
 ```
 
-**Problem:** `--src-dir=false` is not a valid flag for `create-next-app`. The flag is a boolean toggle, not a `key=value` pair.
+**Problem:** `--src-dir=false` is not a valid flag for `create-next-app`. Worse than erroring, it fails silently — the CLI just ignores the malformed value and creates a `src/` directory anyway, which is the opposite of what the plan wants (every path in `implementation.md` assumes `app/`, `lib/`, `scripts/` sit at the repo root, not under `src/`). Confirmed by actually running it in a scratch directory during the AI-engine build.
 
-**Fix — use instead:**
+**Fix — checked against `create-next-app`'s own `--help` output:** `--src-dir` is a plain boolean flag with **no default** (only `--typescript`, `--tailwind`, and `--eslint` are marked "(default)" in the help text — `--src-dir` isn't). So the fix is simpler than a `--no-src-dir` negation: **just omit the flag entirely** and it won't create `src/`.
+
 ```bash
-npx create-next-app@latest kuno --typescript --tailwind --eslint --app --no-src-dir
+npx create-next-app@latest kuno --typescript --tailwind --eslint --app --import-alias "@/*"
 ```
 
 ---
