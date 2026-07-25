@@ -20,11 +20,17 @@ const KUNO_MESSAGE =
 const KUNO_WORDS = KUNO_MESSAGE.split(" ");
 
 type AttentionCardProps = {
+  patientId: string | null;
+  providerId: string | null;
+  providerName: string;
   onCallScheduled: () => void;
   onCallCompleted: () => void;
 };
 
 export default function AttentionCard({
+  patientId,
+  providerId,
+  providerName,
   onCallScheduled,
   onCallCompleted,
 }: AttentionCardProps) {
@@ -32,6 +38,40 @@ export default function AttentionCard({
   const [chatPhase, setChatPhase] = useState<ChatPhase>("typing");
   const [revealedWords, setRevealedWords] = useState(0);
   const [inputValue, setInputValue] = useState("");
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [callError, setCallError] = useState<string | null>(null);
+  const [placingCall, setPlacingCall] = useState(false);
+  const [callSummary, setCallSummary] = useState<string | null>(null);
+
+  const placeCall = async () => {
+    if (!patientId || !providerId) return;
+    setPlacingCall(true);
+    setCallError(null);
+    try {
+      const res = await fetch("/api/act", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patientId,
+          providerId,
+          type: "prescription_chase",
+          medication: "propranolol",
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error ?? `Request failed (${res.status})`);
+      }
+      const { actionId: newActionId } = await res.json();
+      setActionId(newActionId);
+      onCallScheduled();
+      setState("calling");
+    } catch (err) {
+      setCallError(err instanceof Error ? err.message : "Something went wrong placing the call.");
+    } finally {
+      setPlacingCall(false);
+    }
+  };
 
   useEffect(() => {
     if (state !== "chat" || chatPhase !== "typing") return;
@@ -82,10 +122,14 @@ export default function AttentionCard({
     );
   }
 
-  if (state === "calling") {
+  if (state === "calling" && actionId) {
     return (
       <LiveCallView
-        onComplete={() => {
+        actionId={actionId}
+        providerName={providerName}
+        onRetry={placeCall}
+        onComplete={({ summary }) => {
+          setCallSummary(summary);
           onCallCompleted();
           setState("completed");
         }}
@@ -103,10 +147,11 @@ export default function AttentionCard({
               Call completed
             </p>
             <h2 className="mt-1 text-2xl font-semibold">
-              Riverside GP Practice confirmed the request.
+              {providerName} confirmed the request.
             </h2>
             <p className="mt-3 leading-7 text-ink-muted">
-              The repeat prescription authorisation for propranolol will be processed today.
+              {callSummary ??
+                "The repeat prescription authorisation for propranolol will be processed today."}
             </p>
           </div>
         </div>
@@ -124,18 +169,19 @@ export default function AttentionCard({
           Access barrier — the repeat prescription needs re-authorising.
         </h2>
         <p className="mt-3 max-w-2xl leading-7 text-ink-muted">
-          Kuno can call Riverside GP Practice and ask them to process the
+          Kuno can call {providerName} and ask them to process the
           repeat authorisation for propranolol.
         </p>
         <button
-          onClick={() => {
-            onCallScheduled();
-            setState("calling");
-          }}
-          className="mt-5 rounded-xl bg-accent px-5 py-3 font-medium text-white transition hover:bg-accent-strong"
+          onClick={placeCall}
+          disabled={!patientId || !providerId || placingCall}
+          className="mt-5 rounded-xl bg-accent px-5 py-3 font-medium text-white transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Yes, make the call
+          {placingCall ? "Placing call…" : "Yes, make the call"}
         </button>
+        {callError && (
+          <p className="mt-3 text-sm text-danger-ink">{callError}</p>
+        )}
       </section>
     );
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AttentionCard from "@/components/AttentionCard";
 import ConfirmationTrail from "@/components/ConfirmationTrail";
 import PatientHeader from "@/components/PatientHeader";
@@ -11,8 +11,37 @@ import {
   schedulePrescriptionCall,
 } from "@/lib/mockApi";
 
+type PatientContext = {
+  patientId: string;
+  providerId: string;
+  providerName: string;
+};
+
 export default function Home() {
   const [actions, setActions] = useState(initialActions);
+  const [patientContext, setPatientContext] = useState<PatientContext | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/patient")
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((data) => {
+        if (!cancelled) {
+          setPatientContext({
+            patientId: data.patientId,
+            providerId: data.providerId,
+            providerName: data.providerName,
+          });
+        }
+      })
+      .catch(() => {
+        // Leave patientContext null — AttentionCard disables the call button
+        // until real IDs are available (e.g. Supabase not seeded yet).
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleCallScheduled = useCallback(() => {
     setActions((currentActions) => [
@@ -36,6 +65,9 @@ export default function Home() {
         <PatientHeader />
         <PacingStrip />
         <AttentionCard
+          patientId={patientContext?.patientId ?? null}
+          providerId={patientContext?.providerId ?? null}
+          providerName={patientContext?.providerName ?? "Riverside GP Practice"}
           onCallScheduled={handleCallScheduled}
           onCallCompleted={handleCallCompleted}
         />
