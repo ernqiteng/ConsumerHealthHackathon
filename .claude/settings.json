@@ -15,7 +15,12 @@
       "Bash(CI=1 npx --yes create-next-app@latest kuno-scaffold --typescript --tailwind --eslint --app --import-alias \"@/*\" --turbopack --disable-git)",
       "Bash(cp -R /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/kuno-scaffold/src/app /Users/Ayomide/ConsumerHealthHackathon/app)",
       "Bash(cp -R /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/kuno-scaffold/public /Users/Ayomide/ConsumerHealthHackathon/public)",
-      "Bash(npx next *)"
+      "Bash(npx next *)",
+      "Bash(git push *)",
+      "Bash(git stash *)",
+      "Bash(npx tsx --env-file=.env.local -e ' *)",
+      "Bash(vercel ls *)",
+      "Bash(git mv *)"
     ]
   }
 }
