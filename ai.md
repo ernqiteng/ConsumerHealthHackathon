@@ -759,8 +759,12 @@ All checks pass: `scheduledFor` lands on the first non-protected day (skipping b
 
 Write `scripts/test-flow1-call.ts` that chains everything: `draftCallBrief` → `runAction` with a real provider phone number (use `DEMO_RECEIVING_NUMBER` while it's just you testing) → `waitForCompletion` → print the transcript.
 
-### ✅ CHECKPOINT 11
-Your phone rings, the agent speaks the actual drafted brief (not the Step 2 placeholder — swap the agent's system prompt to reference the dynamic variables now, per the persona notes in `tasks-ai-voice.md` B2). The `actions` row in Supabase shows `status: "calling"` then updates. This is effectively Gate 3 from `tasks-ai-voice.md` — once this passes, Flow 1's engine side is done.
+**This was blocked for a long stretch of the build — worth knowing why, since the same symptom could recur.** The call would place, Twilio would answer and run cleanly for ~13 seconds, but ElevenLabs' own conversation record showed `status: "initiated"` forever with an empty `stream_sid` — the agent never actually joined. No errors anywhere on either side. Root cause: **the Twilio account was still on the trial tier**, and its forced disclaimer message was eating the window ElevenLabs uses to detect that a human answered. Confirmed by upgrading the Twilio account to `type: "Full"` — the very next test call went through the complete healthy lifecycle (`initiated → in-progress → processing → done`) on the first try. If a fresh Twilio number/account is ever swapped in for the demo, check its tier before assuming a broken call is a code problem.
+
+**One easy-to-miss follow-up when the Twilio number changes:** re-importing a number into ElevenLabs mints a **new** `phone_number_id` — the old one silently stops matching anything. `ELEVENLABS_PHONE_NUMBER_ID` in `.env.local` needs updating every time the underlying Twilio number changes, not just on first setup.
+
+### ✅ CHECKPOINT 11 — verified passing, real call, real transcript
+Confirmed end-to-end for real: phone rang, agent spoke using the actual configured persona (not a placeholder), call reached `status: "done"` with a populated `stream_sid` and a genuine multi-turn transcript. Went one step further than the original checkpoint asked — ran the **real** `confirmAction` (not the synthetic-transcript version used everywhere else in this doc) against this real conversation: real `getConversation` fetch, real Haiku summary, real DB write to `status: "completed"`. This is Gate 3 from `tasks-ai-voice.md`, and it's the first time the full Notice → Check-in → Act → Confirm loop has run with a genuine phone call in the middle rather than a stand-in.
 
 ---
 
