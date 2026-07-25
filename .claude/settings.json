@@ -17,7 +17,9 @@
       "Bash(cp -R /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/kuno-scaffold/public /Users/Ayomide/ConsumerHealthHackathon/public)",
       "Bash(npx next *)",
       "Bash(git push *)",
-      "Bash(git stash *)"
+      "Bash(git stash *)",
+      "Bash(npx tsx --env-file=.env.local -e ' *)",
+      "Bash(vercel ls *)"
     ]
   }
 }
