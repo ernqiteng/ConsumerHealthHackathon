@@ -404,8 +404,11 @@ export function assertLogisticsOnly(action: { type: string }) {
   }
 }
 
-export function assertUrgencyFromJuno(brief: { urgency_wording: string }, urgencySignal?: string) {
+export function assertUrgencyFromJuno(brief: { urgency_wording?: string }, urgencySignal?: string) {
   if (!urgencySignal) return; // Flow 1 has no urgency signal to check against
+  if (!brief.urgency_wording) {
+    throw new Error("Juno provided an urgency_signal but the call brief has no urgency_wording — refusing");
+  }
   if (!brief.urgency_wording.toLowerCase().includes(urgencySignal.toLowerCase())) {
     throw new Error("Call brief urgency wording doesn't trace back to Juno's urgency_signal — refusing");
   }
@@ -594,6 +597,8 @@ Confirmed via the padded-content throwaway script: turn 1 → `cache_creation_in
 
 ## Step 10 — `lib/engine/act.ts` (pacing check, action creation, call brief)
 
+**One real design lesson from testing this, worth reading before you write the tool schema:** the first version made `urgency_wording` a genuinely optional field (removed from `required`) with instructions to "omit it when there's no signal." The model didn't reliably comply — it omitted the field even on turns where a real urgency signal *was* given, which the `assertUrgencyFromJuno` guardrail correctly caught and refused (that's the guardrail working as designed). Two rounds of stronger prompt wording didn't fix it. The fix that actually worked: make the field **required** again, with an explicit sentinel value ("" for the no-signal case) instead of conditional omission. Required-with-a-sentinel is a more reliable pattern for tool-calling models than "optional based on a condition" — worth remembering for any other field with this shape. Even then, the model occasionally wrote a stray artifact string instead of a clean `""` — so the code **also** force-overwrites `urgency_wording` to `""` whenever `urgencySignal` is absent, rather than trusting the model's compliance for a field that's semantically unused in that branch anyway. Belt and suspenders: prompt for the right behavior, then enforce it in code regardless.
+
 ```ts
 // lib/engine/act.ts
 import Anthropic from "@anthropic-ai/sdk";
@@ -638,7 +643,7 @@ export async function draftCallBrief(input: {
       {
         name: "draft_call_brief",
         description:
-          "Draft the context an ElevenLabs voice agent will use for a real outbound phone call. Logistics only. If an urgency signal is provided, the urgency_wording field must use that exact word — never invent your own clinical urgency assessment.",
+          "Draft the context an ElevenLabs voice agent will use for a real outbound phone call. Logistics only. urgency_wording is always required: if the user message states an urgency signal from Juno's own detection, urgency_wording MUST be that exact word (never invent your own clinical urgency assessment). If the user message states no urgency signal (e.g. a routine prescription chase), set urgency_wording to an empty string \"\" — never a placeholder word like 'unknown' or 'n/a'.",
         strict: true,
         input_schema: {
           type: "object",
@@ -660,9 +665,11 @@ export async function draftCallBrief(input: {
         content: [
           `Patient: ${input.patientName}`,
           input.medication ? `Medication: ${input.medication}` : null,
-          `Call goal: ${input.requestKind === "prescription_authorisation"
-            ? "Request the repeat-prescription authorisation from the GP practice before the patient runs out."
-            : "Book an appointment for the patient."}`,
+          `Call goal: ${
+            input.requestKind === "prescription_authorisation"
+              ? "Request the repeat-prescription authorisation from the GP practice before the patient runs out."
+              : "Book an appointment for the patient."
+          }`,
           input.urgencySignal
             ? `Urgency signal from Juno's own detection (use this word verbatim in urgency_wording, do not upgrade or downgrade it): ${input.urgencySignal}`
             : null,
@@ -678,6 +685,11 @@ export async function draftCallBrief(input: {
   const block = response.content.find((b) => b.type === "tool_use");
   if (!block || block.type !== "tool_use") throw new Error("No call brief produced");
   const brief = block.input as Record<string, string>;
+
+  // Force-correct rather than trust compliance — see the note above.
+  if (!input.urgencySignal) {
+    brief.urgency_wording = "";
+  }
 
   assertUrgencyFromJuno(brief as any, input.urgencySignal);
   return brief;
@@ -729,29 +741,17 @@ export async function runAction(opts: {
 }
 ```
 
-Write `scripts/test-pacing.ts`:
-```ts
-import { pickScheduleDate } from "../lib/engine/act";
+`guardrails.ts` from Step 7 already has the right `assertUrgencyFromJuno` signature for this — it treats a missing or empty `urgency_wording` as a guardrail failure whenever `urgencySignal` is present, not just a mismatched one. Nothing further to change there.
 
-async function main() {
-  // Run against a patient whose seed data has tomorrow protected and the day
-  // after open — confirm the seeded patient id below matches your actual seed.
-  const result = await pickScheduleDate(process.env.TEST_PATIENT_ID!);
-  console.log(result);
-  const today = new Date().toISOString().slice(0, 10);
-  if (result.scheduledFor === today) {
-    throw new Error("Expected today to be skipped if it/tomorrow is protected — check seed data");
-  }
-}
+**Don't test `runAction` directly yet.** It calls `placeOutboundCall` unconditionally — until Step 4's real-call path is actually working end-to-end, testing `runAction` means placing a real phone call every time you run the test. Test `pickScheduleDate` and `draftCallBrief` in isolation instead; they cover everything meaningful about this step (pacing logic, guardrail enforcement) without touching the phone.
 
-main().catch((e) => { console.error(e); process.exit(1); });
-```
+Write `scripts/test-act.ts` — creates its own temporary patient and `pacing_schedule` rows (seed data may not exist yet, and this shouldn't depend on it), tests `pickScheduleDate` against a deliberately protected today/tomorrow, tests `draftCallBrief` both with and without an urgency signal, and separately exercises `assertUrgencyFromJuno`'s rejection path with a deliberately mismatched brief. Clean up in a `finally` block regardless of pass/fail, exactly like Step 8's temp-patient pattern (same FK constraint applies — `actions.patient_id` and `pacing_schedule.patient_id` both reference `patients.id`).
 
-### ✅ CHECKPOINT 10
+### ✅ CHECKPOINT 10 — verified passing
 ```bash
-npx tsx --env-file=.env.local scripts/test-pacing.ts
+npx tsx --env-file=.env.local scripts/test-act.ts
 ```
-`scheduledFor` lands on the first non-protected day in the seed's `pacing_schedule`, and `rescheduledFrom` is set whenever that's not today. Then, separately, call `draftCallBrief` with `urgencySignal: "soon"` and confirm `assertUrgencyFromJuno` doesn't throw — then call it again with a fabricated brief where `urgency_wording` is `"routine"` while `urgencySignal` is `"urgent"` and confirm it **does** throw. This proves the guardrail actually catches a mismatch, not just that it runs without erroring on the happy path.
+All checks pass: `scheduledFor` lands on the first non-protected day (skipping both a protected today and a protected tomorrow in the test fixture), `rescheduledFrom` correctly records the original date, `draftCallBrief` produces a complete brief with `urgency_wording: ""` when no signal is given, `assertUrgencyFromJuno` throws on a deliberately mismatched brief, and a real urgency signal (`"soon"`) flows through into `urgency_wording` verbatim on the flare-booking case.
 
 ---
 
