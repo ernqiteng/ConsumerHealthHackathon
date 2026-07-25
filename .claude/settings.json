@@ -2,7 +2,20 @@
   "permissions": {
     "allow": [
       "Skill(claude-api)",
-      "Skill(claude-api:*)"
+      "Skill(claude-api:*)",
+      "Bash(npm i *)",
+      "Bash(npx tsx *)",
+      "Bash(npm uninstall *)",
+      "Bash(node --env-file=.env.local -e \"console.log\\(!!process.env.ANTHROPIC_API_KEY\\)\")",
+      "Bash(jobs -l)",
+      "Bash(mkdir -p /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad)",
+      "Bash(rm -rf kuno-scaffold)",
+      "Bash(CI=1 npx --yes create-next-app@latest kuno-scaffold --typescript --tailwind --eslint --app --src-dir=false --import-alias \"@/*\" --turbopack --no-git)",
+      "Bash(npx --yes create-next-app@latest --help)",
+      "Bash(CI=1 npx --yes create-next-app@latest kuno-scaffold --typescript --tailwind --eslint --app --import-alias \"@/*\" --turbopack --disable-git)",
+      "Bash(cp -R /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/kuno-scaffold/src/app /Users/Ayomide/ConsumerHealthHackathon/app)",
+      "Bash(cp -R /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/kuno-scaffold/public /Users/Ayomide/ConsumerHealthHackathon/public)",
+      "Bash(npx next *)"
     ]
   }
 }

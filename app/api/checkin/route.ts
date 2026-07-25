@@ -1,0 +1,58 @@
+import { streamText, tool, stepCountIs } from "ai";
+import { anthropic } from "@ai-sdk/anthropic";
+import { z } from "zod";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { CHECKIN_SYSTEM_PROMPT } from "@/lib/engine/checkin-prompt";
+import { buildHistoryBlock } from "@/lib/engine/checkin";
+
+export const runtime = "nodejs";
+
+export async function POST(req: Request) {
+  const { messages, patientId } = await req.json();
+  const historyBlock = await buildHistoryBlock(patientId);
+
+  const result = streamText({
+    model: anthropic("claude-sonnet-5"),
+    system: [
+      { role: "system", content: CHECKIN_SYSTEM_PROMPT },
+      {
+        role: "system",
+        content: historyBlock,
+        providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+      },
+    ],
+    messages,
+    tools: {
+      classify_barrier: tool({
+        description: "Record the root cause of the missed dose once you're confident.",
+        inputSchema: z.object({
+          barrier: z.enum(["routine", "access", "side_effect", "reluctance"]),
+          evidence: z.string(),
+        }),
+        execute: async ({ barrier, evidence }) => {
+          return { recorded: true, barrier, evidence };
+        },
+      }),
+      handoff_to_juno: tool({
+        description:
+          "Call this immediately if the conversation surfaces anything emotionally or medically safety-relevant. Do not try to resolve it yourself.",
+        inputSchema: z.object({
+          reason: z.enum(["emotional_support", "safety_concern"]),
+          note: z.string(),
+        }),
+        execute: async ({ reason, note }) => {
+          await supabaseAdmin.from("actions").insert({
+            patient_id: patientId,
+            type: "juno_handoff",
+            status: "handed_back",
+            summary: `Kuno handed this back to Juno: ${note}`,
+          });
+          return { handed_back: true, reason };
+        },
+      }),
+    },
+    stopWhen: stepCountIs(3),
+  });
+
+  return result.toUIMessageStreamResponse();
+}
