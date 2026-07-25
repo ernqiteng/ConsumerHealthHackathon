@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Fredoka } from "next/font/google";
+import AccessibilityPanel from "@/components/AccessibilityPanel";
 import "./globals.css";
 
 const fredoka = Fredoka({
@@ -12,14 +13,56 @@ export const metadata: Metadata = {
   description: "Kuno — Juno notices. Kuno acts.",
 };
 
+const FONT_SCALE_INIT_SCRIPT = `
+(function () {
+  try {
+    var stored = localStorage.getItem("kuno-font-scale");
+    if (stored) {
+      document.documentElement.style.setProperty("--font-scale", stored);
+    }
+  } catch (e) {}
+})();
+`;
+
+const COLOR_INTENSITY_INIT_SCRIPT = `
+(function () {
+  try {
+    var steps = [
+      { s: 1, b: 1 },
+      { s: 0.85, b: 0.98 },
+      { s: 0.7, b: 0.96 },
+      { s: 0.55, b: 0.94 },
+      { s: 0.4, b: 0.92 }
+    ];
+    var stored = localStorage.getItem("kuno-color-intensity");
+    var index = stored !== null ? parseInt(stored, 10) : -1;
+    var step = steps[index] || steps[0];
+    var root = document.documentElement;
+    root.style.setProperty("--color-saturate", String(step.s));
+    root.style.setProperty("--color-brightness", String(step.b));
+  } catch (e) {}
+})();
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${fredoka.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html
+      lang="en"
+      className={`${fredoka.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: FONT_SCALE_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: COLOR_INTENSITY_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-full flex flex-col">
+        <div className="app-shell flex flex-1 flex-col">{children}</div>
+        <AccessibilityPanel />
+      </body>
     </html>
   );
 }

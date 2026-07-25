@@ -54,6 +54,16 @@
   --color-juno-brand-strong: #2f7fa8;
   --color-juno-brand-tint: #e4f2f9;
   --color-juno-brand-ink: #1c5068;
+
+  /* User-adjustable text size — multiplied into the root font-size so every
+     rem-based Tailwind utility scales without touching components. */
+  --font-scale: 1;
+
+  /* User-adjustable colour intensity — applied as a filter on the .app-shell
+     wrapper (not html/body) so the floating controls stay full-strength and
+     stay pinned to the viewport. */
+  --color-saturate: 1;
+  --color-brightness: 1;
 }
 
 @theme inline {
@@ -108,8 +118,18 @@
   --color-juno-brand-ink: var(--color-juno-brand-ink);
 }
 
+html {
+  font-size: calc(16px * var(--font-scale));
+  transition: font-size 0.15s ease;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), ui-rounded, "Nunito", system-ui, sans-serif;
+}
+
+.app-shell {
+  filter: saturate(var(--color-saturate)) brightness(var(--color-brightness));
+  transition: filter 0.15s ease;
 }

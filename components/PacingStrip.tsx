@@ -59,8 +59,8 @@ export default function PacingStrip() {
 
               {day.protected && (
                 <div className="mt-4">
-                  <p className="flex items-center gap-1 text-xs font-semibold text-rose-strong">
-                    <ShieldCheck size={13} />
+                  <p className="flex items-start gap-1 text-xs font-semibold text-rose-strong">
+                    <ShieldCheck size={13} className="mt-0.5 shrink-0" />
                     Protected rest
                   </p>
                   <p className="mt-1 text-xs leading-4 text-ink-muted">
@@ -70,7 +70,7 @@ export default function PacingStrip() {
               )}
 
               {movedFromHere && (
-                <div className="mt-4 rounded-full border border-dashed border-rose-strong/40 px-2 py-1 text-xs text-rose-ink opacity-60 line-through">
+                <div className="mt-4 rounded-2xl border border-dashed border-rose-strong/40 px-2 py-1.5 text-center text-xs text-rose-ink opacity-60 line-through">
                   {actionTypeLabel[movedFromHere.type]}
                 </div>
               )}
@@ -85,7 +85,7 @@ export default function PacingStrip() {
                   }}
                   animate={{ opacity: 1, x: 0, y: 0 }}
                   transition={{ delay: 0.6, duration: 0.7, ease: "easeInOut" }}
-                  className="mt-4 rounded-full bg-rose-strong px-3 py-2 text-xs font-semibold text-white shadow-sm"
+                  className="mt-4 rounded-2xl bg-rose-strong px-3 py-2 text-center text-xs font-semibold text-white shadow-sm"
                 >
                   {actionTypeLabel[actionHere.type]}
                 </motion.div>
