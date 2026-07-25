@@ -6,7 +6,8 @@
       "Bash(npm i *)",
       "Bash(npx tsx *)",
       "Bash(npm uninstall *)",
-      "Bash(node --env-file=.env.local -e \"console.log\\(!!process.env.ANTHROPIC_API_KEY\\)\")"
+      "Bash(node --env-file=.env.local -e \"console.log\\(!!process.env.ANTHROPIC_API_KEY\\)\")",
+      "Bash(jobs -l)"
     ]
   }
 }
