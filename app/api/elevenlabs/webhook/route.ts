@@ -4,29 +4,29 @@ import { confirmAction } from "@/lib/engine/confirm";
 
 export const runtime = "nodejs";
 
-// ⚠️ UNVERIFIED: the exact header name and HMAC scheme below follow a common
-// "timestamp.body -> HMAC-SHA256" pattern used by several webhook providers,
-// but this has NOT been confirmed against ElevenLabs' real webhook delivery
-// (no safe way to verify without creating a live webhook subscription and
-// receiving a real delivery, which wasn't done — see ai.md Step 17). Treat
-// this as a starting point to verify against ElevenLabs' actual docs before
-// trusting it in the demo. Polling (lib/elevenlabs.ts's waitForCompletion,
-// proven working in Step 5) is the primary, already-verified path — this
-// webhook is a latency optimization on top of it, not a replacement.
+// Confirmed against a live webhook (docs/ai.md Step 17): header is
+// `ElevenLabs-Signature: t=<timestamp>,v0=<hex>`, signed string is
+// `${timestamp}.${rawBody}`, HMAC-SHA256, hex-encoded, timing-safe compare.
+// A header can in principle carry more than one v0= (secret rotation) —
+// accept if ANY of them match, not just the last one parsed.
 function verifySignature(rawBody: string, signatureHeader: string | null, secret: string): boolean {
   if (!signatureHeader) return false;
-  const parts = Object.fromEntries(
-    signatureHeader.split(",").map((kv) => kv.split("=") as [string, string]),
-  );
-  const timestamp = parts.t;
-  const providedHash = parts.v0;
-  if (!timestamp || !providedHash) return false;
+
+  let timestamp: string | undefined;
+  const providedHashes: string[] = [];
+  for (const part of signatureHeader.split(",")) {
+    const [key, value] = part.split("=");
+    if (key === "t") timestamp = value;
+    else if (key === "v0") providedHashes.push(value);
+  }
+  if (!timestamp || providedHashes.length === 0) return false;
 
   const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
   const expectedBuf = Buffer.from(expected);
-  const providedBuf = Buffer.from(providedHash);
-  if (expectedBuf.length !== providedBuf.length) return false;
-  return timingSafeEqual(expectedBuf, providedBuf);
+  return providedHashes.some((hash) => {
+    const providedBuf = Buffer.from(hash);
+    return expectedBuf.length === providedBuf.length && timingSafeEqual(expectedBuf, providedBuf);
+  });
 }
 
 export async function POST(req: Request) {
@@ -40,9 +40,7 @@ export async function POST(req: Request) {
     }
   }
   // If ELEVENLABS_WEBHOOK_SECRET isn't set, verification is skipped entirely
-  // — fine for local/dev testing, NOT fine for the deployed demo. Set it
-  // once the real secret + header scheme are confirmed against ElevenLabs'
-  // dashboard/docs.
+  // — fine for local/dev testing, NOT fine for the deployed demo.
 
   let payload: any;
   try {
@@ -51,9 +49,6 @@ export async function POST(req: Request) {
     return new Response("invalid JSON", { status: 400 });
   }
 
-  // Field name (conversation_id) matches what GET /v1/convai/conversations/
-  // returns (confirmed in Step 5) — the webhook payload's own field name for
-  // this is not independently confirmed, but this is the most likely shape.
   const conversationId: string | undefined = payload.conversation_id ?? payload.data?.conversation_id;
   if (!conversationId) {
     return new Response("no conversation_id in payload", { status: 400 });
