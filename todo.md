@@ -1,47 +1,64 @@
-# Your to-do list — fresh after merging `ernqi` (now including `angie`) into `ayo`
+# Kuno — full project audit: what's left
 
-Everyone's work is now in one place on `ayo`: Workstream A (Supabase — schema, RLS, seed, cron), Workstream B (this branch — the full engine + API routes), and Workstream C (dashboard UI, just merged in via `ernqi`). Fully regression-tested after merging — see the commit log for exact details. Skim the bold lines if you're in a hurry.
-
----
-
-## What this merge actually brought in
-
-`ernqi` had already merged `angie`'s dashboard work into their own branch (documented in their `todo2.md`) before I merged `ernqi` into `ayo` — so this merge inherited all of their conflict resolutions automatically and needed only a few of its own:
-
-- **`ai.md`** — kept mine (theirs was an older copy predating the Step 11 real-call fix documentation).
-- **`package.json`** — merged the union (angie's `framer-motion`/`lucide-react` for the UI, alongside the engine/backend deps). Dropped `server-only` — confirmed unused (angie's original `admin.ts` used it, but ernqi already replaced that with the `typeof window` guard before this merge, so the dependency was dead weight).
-- **`supabase/migrations/0001_schema.sql`** — reverted my earlier direct edit (I'd added `conversation_id` inline). ernqi's branch has the correct fix as a separate `0003_add_conversation_id.sql` migration instead — the right pattern for a column added to an already-applied migration, and having both was redundant.
-- Everything else merged cleanly with no conflicts — a real sign the team's file boundaries have stayed clean (I own `lib/engine/`, `app/api/`; A owns `supabase/`; C owns `components/`, `app/page.tsx`).
-
-**Full regression after the merge + cleanup, all green:** `tsc --noEmit`, `next build` (dashboard page + all 3 API routes), and all 8 engine test scripts. Also loaded the actual dashboard page in a real request — HTTP 200, genuinely renders "Maya Chen" and "Kuno" content.
+Full repo scan against `description.md`'s explicit success criteria and `implementation.md`'s phases, not just an incremental diff. Every claim below was checked against the live system just now (Supabase, the deployed cron job, the real ElevenLabs agent, and the actual component code) — nothing here is assumed from memory.
 
 ---
 
-## What's actually left
+## Scorecard against `description.md`'s own success criteria
 
-### 1. Wire the dashboard to real data (the big one)
-Checked directly: `app/page.tsx` imports everything from `lib/mockApi.ts` — **not** live Supabase, and **not** my real `/api/checkin` route. This is expected sequencing (mocks first, per the plan), not a bug, but it's the main remaining gap between "looks like a demo" and "is the demo": server components / Realtime subscription for the dashboard data (`tasks-frontend-ux.md` C7), and pointing the check-in UI at `/api/checkin` (streaming via `useChat`, which the route already supports) instead of `lib/mockApi.ts`'s canned responses.
+### Flow 1 (flagship) — 4 of 5 done
+- [x] **Missed-dose pattern triggers a check-in automatically, no manual trigger** — confirmed live: `cron.job` shows `notice-scan-every-minute`, active, running every 60 seconds, ~200+ consecutive successful runs at this point. Idempotent — hasn't created a duplicate action despite running continuously for hours.
+- [x] **Check-in branches on the access/cost barrier path end-to-end** — verified repeatedly against real Claude calls, converges correctly within 1–2 turns.
+- [x] **Real outbound call placed via ElevenLabs/Twilio, completes** — confirmed with a genuine call: full lifecycle (`initiated → in-progress → processing → done`), real transcript, agent speaking with its actual configured persona (Claude-sonnet-5, not a generic default).
+- [x] **Action checked against `pacing_schedule`, visibly reschedules around a protected day** — verified against both synthetic and the real seeded Maya Chen data (today open, tomorrow + day 3 protected).
+- [ ] **Confirmation trail entry appears in the UI, live, with the real transcript** — **not done.** The confirmation trail component exists and looks right (`ConfirmationTrail.tsx`), but the whole dashboard (`app/page.tsx`) is wired to `lib/mockApi.ts` — a fully client-side, hardcoded simulation. Checked directly: zero `fetch()` calls, zero Supabase reads, zero references to `/api/checkin` anywhere in `app/page.tsx` or any component. The "call" in `LiveCallView.tsx` is a hardcoded 5-line canned transcript on a `setTimeout`, not a real call. This is the one remaining gap for Flow 1.
 
-### 2. Deploy to Vercel
-Still nothing deployed. Needed for: attaching the `check_pacing_window` tool to the live agent (schema already confirmed correct), and the post-call webhook actually receiving deliveries. Push every `.env.local` var into Vercel's project settings, including `DATABASE_URL`.
+### Flow 2 (stretch) — engine done, same UI gap
+- [x] **Same engine, not a rebuilt pipeline** — proven by construction: the Flow 2 test script imports the exact same `draftCallBrief`/`assertLogisticsOnly`/`summarizeAndConfirm` functions Flow 1 uses, and adding Flow 2 touched zero files under `lib/engine/`.
+- [x] **Urgency signal relayed comes from the mocked `flares` data, not a fresh Claude judgment** — verified: `urgency_wording` traces back to `flare.urgency_signal` verbatim, and a guardrail (`assertUrgencyFromJuno`) throws if it doesn't match.
+- [ ] **Same confirmation trail behavior as Flow 1** — same gap as above; the engine produces it correctly, the UI doesn't show it yet.
 
-### 3. Register the post-call webhook + find the real signing secret
-Once deployed: point ElevenLabs' webhook config at `https://<your-url>/api/elevenlabs/webhook`, get the real signing secret, set `ELEVENLABS_WEBHOOK_SECRET`. The signature-verification code is explicitly flagged as unverified against ElevenLabs' actual scheme.
-
-### 4. Settle which branch is the real one going forward
-ernqi flagged this themselves in `todo2.md` and it's still unresolved: with `ayo`, `ernqi`, and `main` all having diverged and been merged into each other in different combinations, the team should explicitly agree on one branch everyone pushes to from here (`main`, most likely, now that everything's converged) — otherwise this exact merge dance repeats itself again.
-
-### 5. A full live run through the actual product, not scripts
-Now that real calling works (confirmed last session — full call lifecycle, real transcript, real confirm write-back) **and** the dashboard exists **and** real seed data exists, the next meaningful milestone is clicking through the real UI end-to-end: notice fires automatically → check-in conversation → real call placed → confirmation trail updates live. Nothing's technically blocking this except items 1 above (dashboard still on mocks).
-
-### 6. Once the dashboard is wired and a full run works: rehearsals (Step 18)
-Decide who plays the receptionist, verify their number in Twilio, do a genuinely-improvised rehearsal call, record the cleanest run as the backup clip.
+### Guardrails — both done
+- [x] **At least one test case where check-in hands back to Juno rather than resolving it** — 5-case red-team script, all emotionally/safety-relevant inputs correctly trigger immediate handoff with no attempt to help.
+- [x] **No code path outputs a clinical recommendation** — verified via the red-team script (zero clinical-content leaks across all 5 adversarial inputs) plus a code-level regex guard (`containsClinicalContent`) as a second layer.
 
 ---
 
-## Not blocking you — for awareness only
-- `DEMO_RECEIVING_NUMBER` still your own number, confirm before demo day.
-- Voice Design for the Kuno voice — not confirmed either way.
+## What's actually missing — in priority order
+
+### 1. There is no API route to trigger the real "act" step
+Checked directly: `runAction`/`draftCallBrief` (in `lib/engine/act.ts`) are never called from any HTTP route. The only routes that exist are `/api/checkin`, `/api/pacing-window`, and `/api/elevenlabs/webhook` — nothing wraps the actual "patient consented, place the call" step. This needs a new route (e.g. `/api/act`) before the dashboard's "Yes, make the call" button can do anything real. This is a backend gap, not a frontend one — whoever picks this up needs `lib/engine/act.ts`.
+
+### 2. The dashboard is a complete, polished simulation — zero backend wiring
+Everything in `app/page.tsx` and its components (`AttentionCard`, `LiveCallView`, `ConfirmationTrail`, `PacingStrip`, `PatientHeader`) runs on `lib/mockApi.ts` and `lib/mocks.ts`. The check-in "conversation" is one hardcoded message with 3 pre-written buttons — not a real streaming exchange with `/api/checkin`. The "call" is a 5-line canned transcript on a timer. This is good, demo-ready-looking UI work, but connecting it to real data/routes is the single biggest remaining task:
+- Initial load: read real patient/pacing/actions data from Supabase (server component or client fetch), not `lib/mocks.ts`.
+- Live updates: Supabase Realtime subscription on `actions`, not local `useState`.
+- Check-in: point `AttentionCard`'s chat at `/api/checkin` (already built, streams via `useChat`-compatible `toUIMessageStreamResponse()`) instead of the canned message.
+- Calling: point the "Yes, make the call" button at the new `/api/act` route (see #1) instead of `schedulePrescriptionCall()`.
+
+### 3. Deploy to Vercel
+Nothing is deployed anywhere yet — no Vercel project exists. Needed for two things specifically: attaching the `check_pacing_window` tool to the live agent (the tool's schema is already confirmed correct via a safe API probe — `tool_ids: []` on the live agent confirms it's genuinely not attached yet — it just needs a real public URL), and the post-call webhook actually receiving deliveries. Push every `.env.local` var into Vercel's settings, including `DATABASE_URL`.
+
+### 4. Register the post-call webhook + find the real signing secret
+Confirmed live: `GET /v1/convai/settings` shows `post_call_webhook_id: null` — genuinely not registered. Once deployed: point it at `https://<url>/api/elevenlabs/webhook`, get the real secret, set `ELEVENLABS_WEBHOOK_SECRET` (currently absent from `.env.local` — checked). The signature-verification code in the route is explicitly flagged as unverified against ElevenLabs' actual scheme; confirm it once there's a real webhook to test against.
+
+### 5. Settle which branch the team keeps building on
+Raised by ernqi in their own `todo2.md`, still unresolved: `ayo`, `ernqi`, and `main` have all diverged and been cross-merged in different combinations. Agree on one branch (`main`, most likely, now that everything's converged onto `ayo`) before the next round of parallel work forks things again.
+
+### 6. Once #1 and #2 are done: a full live run through the actual product
+Not a script — click through the real dashboard: notice fires automatically → real check-in conversation → real call placed → confirmation trail updates live via Realtime. This is the point where Flow 1's last checklist item actually gets checked off for real.
+
+### 7. Then: rehearsals (Step 18 in `ai.md`)
+Decide who plays the receptionist, verify their number in Twilio, run a genuinely-improvised rehearsal call, record the cleanest run as a backup clip. Nothing technical blocks this once #6 is done.
+
+---
+
+## Explicitly out of scope — don't build these (per `description.md`'s own non-goals)
+No real wearable integration, no AI-calls-AI simulation, no auth/login beyond the single seeded patient, no multilingual/dubbing layer unless both flows are fully working with time remaining, no affordability check unless both flows are done (it's explicitly stretch-tier, same as multilingual).
+
+## Not blocking anyone — for awareness only
+- `DEMO_RECEIVING_NUMBER` is still your own number — confirm before demo day.
+- Voice Design for a distinct Kuno voice — not confirmed either way.
 - Both seeded providers (Riverside GP Practice, City Cardiology Clinic) point at the same demo number — fine, just don't be surprised both "practices" ring the same phone.
-- There's a stray empty `a.py` in the repo root from somewhere — harmless, but worth a `git rm` next time someone's doing housekeeping.
-- Twilio's on a Full account now — the trial-disclaimer demo-safeguard note no longer applies.
+- A stray empty `a.py` sits in the repo root — harmless, worth a `git rm` during housekeeping.
+- Twilio's on a Full account now — the trial-disclaimer demo-safeguard note in `description.md` no longer applies.
