@@ -16,16 +16,18 @@ function formatDay(dateStr: string, isToday: boolean) {
 }
 
 export default function PacingStrip() {
+  const dateToIndex = new Map(mockPacingSchedule.map((day, index) => [day.date, index]));
+
   return (
-    <section className="rounded-3xl border border-[#e4e1da] bg-white p-6 shadow-sm">
+    <section className="rounded-3xl border border-card-border bg-card p-6 shadow-sm">
       <div className="mb-5 flex items-center justify-between">
         <div>
-          <p className="text-sm font-medium text-[#26756b]">Your pace this week</p>
+          <p className="text-sm font-medium text-accent-ink">Your pace this week</p>
           <h2 className="text-xl font-semibold">
             Kuno plans around your recovery
           </h2>
         </div>
-        <ShieldCheck className="text-[#b87825]" />
+        <ShieldCheck className="text-protected" />
       </div>
 
       <div className="grid grid-cols-7 gap-2">
@@ -34,42 +36,53 @@ export default function PacingStrip() {
           const actionHere = mockActions.find((a) => a.scheduled_for === day.date);
           const movedFromHere = mockActions.find((a) => a.rescheduled_from === day.date);
 
+          const originIndex = actionHere?.rescheduled_from
+            ? dateToIndex.get(actionHere.rescheduled_from)
+            : undefined;
+          const columnsTravelled =
+            originIndex !== undefined ? originIndex - index : 0;
+
           return (
             <div
               key={day.id}
               className={`min-h-36 rounded-2xl border p-3 ${
                 day.protected
-                  ? "border-[#edcf9c] bg-[#fff4df]"
-                  : "border-[#e6e5e1] bg-[#fafaf8]"
+                  ? "border-protected-border bg-protected-tint"
+                  : "border-card-muted-border bg-[#fafaf8]"
               }`}
             >
-              <p className="text-xs font-medium text-[#66706d]">{label}</p>
+              <p className="text-xs font-medium text-ink-muted">{label}</p>
               <p className="mt-1 text-lg font-semibold">{date}</p>
 
               {day.protected && (
                 <div className="mt-4">
-                  <p className="flex items-center gap-1 text-xs font-medium text-[#a76618]">
+                  <p className="flex items-center gap-1 text-xs font-medium text-protected-ink">
                     <ShieldCheck size={13} />
                     Protected rest
                   </p>
-                  <p className="mt-1 text-xs leading-4 text-[#9b6a2f]">
+                  <p className="mt-1 text-xs leading-4 text-protected-ink">
                     {day.reason}
                   </p>
                 </div>
               )}
 
               {movedFromHere && (
-                <div className="mt-4 rounded-lg border border-dashed border-[#d6a45e] px-2 py-1 text-xs text-[#9b6a2f] opacity-60 line-through">
+                <div className="mt-4 rounded-lg border border-dashed border-protected-border px-2 py-1 text-xs text-protected-ink opacity-60 line-through">
                   {actionTypeLabel[movedFromHere.type]}
                 </div>
               )}
 
               {actionHere && (
                 <motion.div
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.4, duration: 0.45 }}
-                  className="mt-4 rounded-lg bg-[#17685f] px-2 py-2 text-xs font-medium text-white shadow-sm"
+                  key={actionHere.id}
+                  initial={{
+                    opacity: 0,
+                    x: columnsTravelled !== 0 ? `${columnsTravelled * 100}%` : 0,
+                    y: columnsTravelled !== 0 ? 0 : 14,
+                  }}
+                  animate={{ opacity: 1, x: 0, y: 0 }}
+                  transition={{ delay: 0.6, duration: 0.7, ease: "easeInOut" }}
+                  className="mt-4 rounded-lg bg-accent px-2 py-2 text-xs font-medium text-white shadow-sm"
                 >
                   {actionTypeLabel[actionHere.type]}
                 </motion.div>
@@ -82,8 +95,8 @@ export default function PacingStrip() {
       <motion.p
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ delay: 0.8 }}
-        className="mt-4 text-sm font-medium text-[#26756b]"
+        transition={{ delay: 1.1 }}
+        className="mt-4 text-sm font-medium text-accent-ink"
       >
         Moved off a protected rest day.
       </motion.p>

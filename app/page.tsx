@@ -31,7 +31,7 @@ export default function Home() {
   }, []);
 
   return (
-    <main className="min-h-screen bg-[#f7f5f0] px-5 py-8 text-[#17211f] sm:px-10">
+    <main className="min-h-screen bg-surface px-5 py-8 text-ink sm:px-10">
       <div className="mx-auto max-w-6xl space-y-6">
         <PatientHeader />
         <PacingStrip />
