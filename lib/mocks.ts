@@ -91,6 +91,7 @@ export const mockActions: Action[] = [
     scheduled_for: daysAgo(2).slice(0, 10),
     rescheduled_from: null,
     call_brief: "Confirm propranolol 20mg repeat prescription is authorised; patient has missed evening doses due to a stalled refill.",
+    conversation_id: "conv_mock000000000000000000000501",
     confirmation_transcript:
       "Agent: Hi, I'm calling on behalf of Maya Chen regarding her propranolol prescription...\n" +
       "Receptionist: Let me check... yes, it was approved yesterday, ready for collection.\n" +
@@ -106,6 +107,7 @@ export const mockActions: Action[] = [
     scheduled_for: dayOffset(2),
     rescheduled_from: dayOffset(1),
     call_brief: "Book a cardiology follow-up for the flagged flare pattern; avoid the patient's protected pacing days.",
+    conversation_id: null,
     confirmation_transcript: null,
     summary: null,
     created_at: daysAgo(0),
