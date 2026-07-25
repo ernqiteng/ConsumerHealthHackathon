@@ -8,8 +8,10 @@
 import { createHmac } from "crypto";
 
 const BASE_URL = "http://localhost:3000";
-const SECRET = process.env.ELEVENLABS_WEBHOOK_SECRET;
-if (!SECRET) throw new Error("ELEVENLABS_WEBHOOK_SECRET not set — run with --env-file=.env.local");
+if (!process.env.ELEVENLABS_WEBHOOK_SECRET) {
+  throw new Error("ELEVENLABS_WEBHOOK_SECRET not set — run with --env-file=.env.local");
+}
+const SECRET: string = process.env.ELEVENLABS_WEBHOOK_SECRET;
 
 let failures = 0;
 const fail = (msg: string) => {
