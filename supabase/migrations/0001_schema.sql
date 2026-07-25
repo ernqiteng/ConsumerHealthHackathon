@@ -55,7 +55,6 @@ create table actions (
   scheduled_for date,
   rescheduled_from date,
   call_brief text,
-  conversation_id text, -- ElevenLabs conversation id, for transcript fetch + webhook lookup (fix.md #2)
   confirmation_transcript text,
   summary text,
   created_at timestamptz not null default now()
