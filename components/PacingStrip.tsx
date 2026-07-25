@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ShieldCheck } from "lucide-react";
 import type { Action, PacingDay } from "@/lib/types";
@@ -16,57 +15,13 @@ function formatDay(dateStr: string, isToday: boolean) {
   };
 }
 
-function dayOffset(startStr: string, n: number) {
-  const d = new Date(`${startStr}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
 type PacingStripProps = {
-  patientId: string | null;
+  // null while the real week is still loading — renders a skeleton.
+  days: PacingDay[] | null;
+  actions: Action[];
 };
 
-export default function PacingStrip({ patientId }: PacingStripProps) {
-  const [days, setDays] = useState<PacingDay[] | null>(null);
-  const [actions, setActions] = useState<Action[]>([]);
-
-  useEffect(() => {
-    if (!patientId) return;
-    let cancelled = false;
-
-    fetch(`/api/pacing-week?patientId=${encodeURIComponent(patientId)}`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
-      .then((data: { days: PacingDay[]; actions: Action[]; start: string }) => {
-        if (cancelled) return;
-        // The DB may not have a row for every day of the week — a missing
-        // date means "open" (same rule /api/pacing-window applies), so
-        // synthesize the full 7-day window and overlay the real rows.
-        const byDate = new Map(data.days.map((d) => [d.date, d]));
-        const week: PacingDay[] = [0, 1, 2, 3, 4, 5, 6].map((n) => {
-          const date = dayOffset(data.start, n);
-          return (
-            byDate.get(date) ?? {
-              id: `open-${date}`,
-              patient_id: patientId,
-              date,
-              protected: false,
-              reason: null,
-            }
-          );
-        });
-        setDays(week);
-        setActions(data.actions);
-      })
-      .catch(() => {
-        // Leave days null — the strip shows its loading state rather than
-        // silently rendering fake data.
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [patientId]);
-
+export default function PacingStrip({ days, actions }: PacingStripProps) {
   const rescheduleHappened = actions.some((a) => a.rescheduled_from);
 
   return (

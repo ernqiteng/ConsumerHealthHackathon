@@ -28,7 +28,6 @@ type AttentionCardProps = {
   patientId: string | null;
   providerId: string | null;
   providerName: string;
-  onCallScheduled: () => void;
   onCallCompleted: (result: CallResult) => void;
 };
 
@@ -36,7 +35,6 @@ export default function AttentionCard({
   patientId,
   providerId,
   providerName,
-  onCallScheduled,
   onCallCompleted,
 }: AttentionCardProps) {
   const [state, setState] = useState<CheckInState>("notice");
@@ -120,7 +118,8 @@ export default function AttentionCard({
       }
       const { actionId: newActionId } = await res.json();
       setActionId(newActionId);
-      onCallScheduled();
+      // No local placeholder needed — the real actions row lands in the
+      // trail via the Realtime subscription the moment runAction inserts it.
       setState("calling");
     } catch (err) {
       setCallError(err instanceof Error ? err.message : "Something went wrong placing the call.");
