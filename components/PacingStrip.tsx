@@ -19,15 +19,20 @@ export default function PacingStrip() {
   const dateToIndex = new Map(mockPacingSchedule.map((day, index) => [day.date, index]));
 
   return (
-    <section className="rounded-3xl border border-card-border bg-card p-6 shadow-sm">
-      <div className="mb-5 flex items-center justify-between">
-        <div>
-          <p className="text-sm font-medium text-accent-ink">Your pace this week</p>
-          <h2 className="text-xl font-semibold">
-            Kuno plans around your recovery
-          </h2>
+    <section className="rounded-3xl bg-rose p-6 shadow-sm">
+      <div className="mb-5 flex items-start justify-between">
+        <div className="flex gap-3">
+          <span className="mt-1 text-2xl leading-none" aria-hidden>
+            🌸
+          </span>
+          <div>
+            <p className="text-sm font-semibold text-rose-ink">Your pace this week</p>
+            <h2 className="text-xl font-bold text-rose-ink">
+              Kuno plans around your recovery
+            </h2>
+          </div>
         </div>
-        <ShieldCheck className="text-protected" />
+        <ShieldCheck className="text-rose-strong" />
       </div>
 
       <div className="grid grid-cols-7 gap-2">
@@ -45,29 +50,27 @@ export default function PacingStrip() {
           return (
             <div
               key={day.id}
-              className={`min-h-36 rounded-2xl border p-3 ${
-                day.protected
-                  ? "border-protected-border bg-protected-tint"
-                  : "border-card-muted-border bg-[#fafaf8]"
+              className={`min-h-36 rounded-2xl p-3 ${
+                day.protected ? "bg-white/70" : "bg-white/35"
               }`}
             >
-              <p className="text-xs font-medium text-ink-muted">{label}</p>
-              <p className="mt-1 text-lg font-semibold">{date}</p>
+              <p className="text-xs font-semibold text-rose-ink/70">{label}</p>
+              <p className="mt-1 text-lg font-bold text-rose-ink">{date}</p>
 
               {day.protected && (
                 <div className="mt-4">
-                  <p className="flex items-center gap-1 text-xs font-medium text-protected-ink">
+                  <p className="flex items-center gap-1 text-xs font-semibold text-rose-strong">
                     <ShieldCheck size={13} />
                     Protected rest
                   </p>
-                  <p className="mt-1 text-xs leading-4 text-protected-ink">
+                  <p className="mt-1 text-xs leading-4 text-ink-muted">
                     {day.reason}
                   </p>
                 </div>
               )}
 
               {movedFromHere && (
-                <div className="mt-4 rounded-lg border border-dashed border-protected-border px-2 py-1 text-xs text-protected-ink opacity-60 line-through">
+                <div className="mt-4 rounded-full border border-dashed border-rose-strong/40 px-2 py-1 text-xs text-rose-ink opacity-60 line-through">
                   {actionTypeLabel[movedFromHere.type]}
                 </div>
               )}
@@ -82,7 +85,7 @@ export default function PacingStrip() {
                   }}
                   animate={{ opacity: 1, x: 0, y: 0 }}
                   transition={{ delay: 0.6, duration: 0.7, ease: "easeInOut" }}
-                  className="mt-4 rounded-lg bg-accent px-2 py-2 text-xs font-medium text-white shadow-sm"
+                  className="mt-4 rounded-full bg-rose-strong px-3 py-2 text-xs font-semibold text-white shadow-sm"
                 >
                   {actionTypeLabel[actionHere.type]}
                 </motion.div>
@@ -96,7 +99,7 @@ export default function PacingStrip() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 1.1 }}
-        className="mt-4 text-sm font-medium text-accent-ink"
+        className="mt-4 text-sm font-semibold text-rose-ink"
       >
         Moved off a protected rest day.
       </motion.p>

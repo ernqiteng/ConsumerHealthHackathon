@@ -60,17 +60,17 @@ export default function LiveCallView({ onComplete }: LiveCallViewProps) {
 
   if (outcome === "failed") {
     return (
-      <section className="rounded-3xl border border-danger-border bg-danger-tint p-6 shadow-sm">
+      <section className="rounded-3xl bg-peach p-6 shadow-sm">
         <div className="flex items-start gap-3">
-          <PhoneOff className="mt-1 text-danger" />
+          <PhoneOff className="mt-1 text-peach-strong" />
           <div>
-            <p className="text-sm font-medium text-danger-ink">
+            <p className="text-sm font-semibold text-peach-strong">
               Call couldn&apos;t connect
             </p>
-            <h2 className="mt-1 text-2xl font-semibold">
+            <h2 className="mt-1 text-2xl font-bold text-peach-ink">
               Kuno is retrying, or can switch to a backup contact method.
             </h2>
-            <p className="mt-3 max-w-2xl leading-7 text-danger-ink">
+            <p className="mt-3 max-w-2xl leading-7 text-peach-ink/80">
               Riverside GP Practice didn&apos;t pick up. Nothing was said, and
               no action has been taken yet.
             </p>
@@ -80,14 +80,14 @@ export default function LiveCallView({ onComplete }: LiveCallViewProps) {
                   attempt.current += 1;
                   setOutcome("connecting");
                 }}
-                className="flex items-center gap-2 rounded-xl bg-accent px-5 py-3 font-medium text-white transition hover:bg-accent-strong"
+                className="flex items-center gap-2 rounded-full bg-peach-strong px-6 py-3 font-semibold text-white transition hover:bg-peach-strong-hover"
               >
                 <RotateCcw size={16} />
                 Retry call
               </button>
               <button
                 onClick={onComplete}
-                className="rounded-xl border border-danger-border bg-white px-5 py-3 font-medium text-danger-ink transition hover:bg-danger-tint"
+                className="rounded-full bg-card px-6 py-3 font-semibold text-peach-ink shadow-sm transition hover:bg-peach-soft"
               >
                 Switch to backup
               </button>
@@ -100,17 +100,17 @@ export default function LiveCallView({ onComplete }: LiveCallViewProps) {
 
   if (outcome === "connecting") {
     return (
-      <section className="rounded-3xl border border-accent-border bg-accent-tint-soft p-6 shadow-sm">
-        <p className="flex items-center gap-2 text-sm font-medium text-accent-ink">
-          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-accent" />
+      <section className="rounded-3xl bg-blue p-6 shadow-sm">
+        <p className="flex items-center gap-2 text-sm font-semibold text-blue-ink">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-blue-strong" />
           Connecting to Riverside GP Practice…
         </p>
-        <h2 className="mt-1 text-2xl font-semibold">Kuno is dialling in.</h2>
+        <h2 className="mt-1 text-2xl font-bold text-blue-ink">Kuno is dialling in.</h2>
 
         {process.env.NODE_ENV !== "production" && (
           <button
             onClick={() => setOutcome("failed")}
-            className="mt-4 text-xs text-ink-subtle underline decoration-dotted hover:text-ink-muted"
+            className="mt-4 text-xs text-blue-ink/60 underline decoration-dotted hover:text-blue-ink"
           >
             (dev) simulate failed connection
           </button>
@@ -120,22 +120,22 @@ export default function LiveCallView({ onComplete }: LiveCallViewProps) {
   }
 
   return (
-    <section className="rounded-3xl border border-accent-border bg-accent-tint-soft p-6 shadow-sm">
+    <section className="rounded-3xl bg-blue p-6 shadow-sm">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="flex items-center gap-2 text-sm font-medium text-accent-ink">
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-accent" />
+          <p className="flex items-center gap-2 text-sm font-semibold text-blue-ink">
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-blue-strong" />
             On call with Riverside GP Practice
           </p>
-          <h2 className="mt-1 text-2xl font-semibold">Kuno is handling this for Maya.</h2>
+          <h2 className="mt-1 text-2xl font-bold text-blue-ink">Kuno is handling this for Maya.</h2>
         </div>
-        <div className="rounded-xl bg-white px-3 py-2 font-mono text-sm text-accent shadow-sm">
+        <div className="rounded-full bg-card px-4 py-2 font-mono text-sm text-blue-strong shadow-sm">
           {minutes}:{remainingSeconds}
         </div>
       </div>
 
-      <details className="mt-5 rounded-xl border border-accent-border bg-white p-4">
-        <summary className="cursor-pointer font-medium text-accent">
+      <details className="mt-5 rounded-2xl bg-card p-4 shadow-sm">
+        <summary className="cursor-pointer font-semibold text-blue-strong">
           What Kuno is going to say
         </summary>
         <p className="mt-3 leading-6 text-ink-muted">
@@ -144,7 +144,7 @@ export default function LiveCallView({ onComplete }: LiveCallViewProps) {
         </p>
       </details>
 
-      <div className="mt-5 max-h-56 space-y-3 overflow-y-auto rounded-xl border border-accent-border bg-white p-4">
+      <div className="mt-5 max-h-56 space-y-3 overflow-y-auto rounded-2xl bg-card p-4 shadow-sm">
         {transcript.slice(0, visibleTurns).map((line) => (
           <p key={line} className="text-sm leading-6 text-ink-muted">
             {line}
@@ -152,8 +152,8 @@ export default function LiveCallView({ onComplete }: LiveCallViewProps) {
         ))}
       </div>
 
-      <p className="mt-4 flex items-center gap-2 text-sm text-ink-muted">
-        <PhoneCall size={16} className="text-accent" />
+      <p className="mt-4 flex items-center gap-2 text-sm text-blue-ink/80">
+        <PhoneCall size={16} className="text-blue-strong" />
         Live transcript updating…
       </p>
     </section>
