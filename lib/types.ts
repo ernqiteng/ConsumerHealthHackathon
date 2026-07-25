@@ -1,5 +1,14 @@
 export type Patient = { id: string; name: string; conditions: string[] };
 
+export type SymptomLog = {
+  id: string;
+  patient_id: string;
+  timestamp: string;
+  symptom: string;
+  severity: number;
+  notes: string | null;
+};
+
 export type MedicationLog = {
   id: string;
   patient_id: string;
@@ -44,7 +53,7 @@ export type Action = {
   type: ActionType;
   status: ActionStatus;
   scheduled_for: string | null; // date chosen AFTER pacing check
-  rescheduled_from: string | null; // original date if pacing moved it
+  rescheduled_from: string | null; // original date if pacing moved it (demo moment!)
   call_brief: string | null; // Claude-drafted brief given to the voice agent
   conversation_id: string | null; // ElevenLabs conversation id for transcript fetch (fix.md #2)
   confirmation_transcript: string | null;

@@ -6,6 +6,13 @@
 
 # Dependencies
 node_modules/
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
 
 # Build output
 dist/
@@ -19,6 +26,9 @@ out/
 next-env.d.ts
 .vercel
 
+# Supabase
+supabase/.temp/
+
 # Logs
 *.log
 npm-debug.log*
@@ -30,3 +40,4 @@ pnpm-debug.log*
 .DS_Store
 .idea/
 .vscode/
+*.pem
