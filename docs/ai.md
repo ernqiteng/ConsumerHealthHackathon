@@ -961,6 +961,19 @@ Fetched via `GET /v1/convai/agents/{agent_id}` while probing the schema above:
 1. **The agent's actual system prompt is `"You are a helpful assistant."`** — the Kuno persona described in Step 2 was never actually set; only `first_message: "Hi I am Kuno"` carries any Kuno identity. The persona/boundaries prompt (see `tasks-ai-voice.md` B2 — introduces itself, states the logistics goal, deflects clinical questions) needs to actually be written into `conversation_config.agent.prompt.prompt` before the demo, not just planned.
 2. **The agent's underlying LLM is `gemini-2.5-flash`, not Claude.** This doesn't contradict the project's design — Claude's role is explicitly the *pre-call* reasoning (check-in, call-brief drafting, all verified running on `claude-sonnet-5`/`claude-haiku-4-5`), while "the ElevenLabs agent's own conversational layer handles the live call" using whatever LLM ElevenLabs runs internally. But it's worth the team being aware of and deciding deliberately rather than discovering it during a judge Q&A about "is this all Claude?"
 
+### 16d. The brief was never reaching the live call — found during mvp.md Phase 5's real runs
+
+Even after the persona prompt was set (16c #1 was fixed — the live agent now runs Claude-sonnet-5 with a real Kuno prompt), the first full product run exposed the deeper version of the same problem: `runAction` sends the drafted brief as `conversation_initiation_client_data.dynamic_variables` (`opening`, `request`, `patient_context`, `urgency_wording`, `boundaries`), but **the agent's prompt never referenced any of those variables and `first_message` was a hardcoded "Hi I am Kuno"** — so the entire Claude-drafted brief was silently unused, and Kuno answered outbound calls like an inbound assistant ("How can I help you today?") letting the callee drive.
+
+Fix, applied live via `PATCH /v1/convai/agents/{agent_id}`:
+- `first_message: "{{opening}}"` — the call now opens with the drafted, purpose-stating line.
+- The prompt embeds `{{request}}`, `{{patient_context}}`, `{{urgency_wording}}`, `{{boundaries}}` as an explicit mission block, and states plainly: this is an OUTBOUND call you initiated — never ask "how can I help you today?", you drive to complete the mission, confirm the outcome, end politely.
+- `dynamic_variable_placeholders` defaults set for all five variables so the browser test widget (which sends no variables) still works instead of erroring on unresolved placeholders.
+
+Verified with two real back-to-back calls (fresh reseed in between, zero code changes): Kuno opened with the drafted introduction, stated the propranolol authorisation request unprompted, drove the call to a confirmed outcome, and the real transcript + summary landed in the dashboard trail live.
+
+One more real drafting bug caught in those transcripts: the drafted `opening` introduced the caller as **"Juno"** — `draftCallBrief`'s message never told the model the caller's name, and it picked the ecosystem name from context. Fixed by stating the name explicitly in the drafting message ("the caller's name is Kuno — never 'Juno'"); verified with a fresh real draft.
+
 ### ✅ CHECKPOINT 16 — partially verified
 The route itself (16a) is fully tested and working. The agent-side tool registration (16b) has a confirmed-correct schema (probed and deleted cleanly) but is **not attached to the live agent** — pending a real deployed URL. Once deployed: create the tool for real, attach via `tool_ids`, update the agent prompt (16c #1), then on a test call (widget or phone) ask something like "could we do it this Thursday instead?" and confirm it actually calls the tool (visible in ElevenLabs' call logs) and answers using live pacing data, not a guess.
 
