@@ -47,7 +47,12 @@ begin
 
   -- 3. Medication logs
   -- Propranolol 20mg, 2x/day x 21 days. All taken=true EXCEPT 3 of the last
-  -- 5 evening doses (day offsets 0, 1, 3 of the last 5 = 0..4) -> taken=false.
+  -- 5 evening doses -> taken=false. Deliberately NOT using offset 0 (today):
+  -- today's evening dose is scheduled for 20:00, which may still be in the
+  -- future relative to now() depending what time of day this gets seeded —
+  -- A7/Gate A's query filters on scheduled_time < now(), so a "missed" dose
+  -- that hasn't technically happened yet would silently drop the count.
+  -- Offsets 1, 2, 4 are always unambiguously in the past.
   -- This exact count is what A7's cron query is designed to detect.
   insert into medication_logs (patient_id, medication, scheduled_time, taken, timestamp)
   select
@@ -60,7 +65,7 @@ begin
   select
     v_patient_id, 'propranolol',
     (current_date - g.day)::timestamptz + time '20:00',
-    case when g.day in (0, 1, 3) then false else true end,
+    case when g.day in (1, 2, 4) then false else true end,
     (current_date - g.day)::timestamptz + time '20:00'
   from generate_series(0, 20) as g(day);
 
@@ -110,7 +115,7 @@ begin
 
   -- 6. Providers — both numbers point at the same verified demo receiving number.
   insert into providers (name, type, phone_number) values
-    ('Riverside GP Practice', 'gp_practice', 'DEMO_RECEIVING_NUMBER'),
-    ('City Cardiology Clinic', 'clinic', 'DEMO_RECEIVING_NUMBER');
+    ('Riverside GP Practice', 'gp_practice', '+447887806001'),
+    ('City Cardiology Clinic', 'clinic', '+447887806001');
 
 end $$;
