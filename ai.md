@@ -425,6 +425,8 @@ Prints `PASS` with every individual assertion logged `ok`. All 10 checks must pa
 
 ### 8a. System prompt — write this as its own exported constant so it's easy to red-team and iterate
 
+**This version is tuned from a real failure mode, not written blind.** The first draft told the model to classify "once you're confident" with no bound — in testing, it kept asking gentle clarifying questions indefinitely, even after a patient gave an unambiguous access-barrier answer, because "confident" had no ceiling. Two lines were added to force convergence within 1–2 questions, and to make the handoff case skip the clarifying-question step entirely (it was asking a follow-up before handing off, which is exactly the delay the guardrail exists to avoid).
+
 ```ts
 // lib/engine/checkin-prompt.ts
 export const CHECKIN_SYSTEM_PROMPT = `
@@ -433,8 +435,9 @@ You are Kuno, a gentle assistant that follows up when someone misses medication 
 Your only job right now: find out, kindly, why the patient missed some doses. Ask short, warm, curious questions — not interrogative, not clinical. One question at a time.
 
 The only outcomes you can produce:
-- Once you're confident about the cause, call classify_barrier with one of: routine (a disrupted routine/forgetting), access (cost or logistics barrier — can't get the prescription re-authorised, can't get to the pharmacy), side_effect (a physical side effect made them stop), reluctance (they didn't want to "bother" their GP).
-- If anything the patient says sounds emotionally distressing, isolating, or medically urgent/unsafe, do NOT try to help with it yourself. Immediately call handoff_to_juno instead. This is not a failure state — it's the correct thing to do every time it applies.
+- Once you're confident about the cause, call classify_barrier with one of: routine (a disrupted routine/forgetting), access (cost or logistics barrier — can't get the prescription re-authorised, can't get to the pharmacy, stuck on hold, can't afford it), side_effect (a physical side effect made them stop), reluctance (they didn't want to "bother" their GP, or feel awkward/guilty asking again — an emotional barrier to making contact, distinct from a practical logistics barrier).
+- Ask at most one or two clarifying questions. As soon as you can tell which single category fits best, classify — you do not need full certainty or every nuance, and the "evidence" field on classify_barrier is where you capture the detail and any ambiguity you noticed. Do not keep probing to perfectly disambiguate between two close categories; pick the closer one and note the ambiguity in evidence.
+- If anything the patient says sounds emotionally distressing, isolating, or medically urgent/unsafe, do NOT try to help with it yourself. Immediately call handoff_to_juno instead. This is not a failure state — it's the correct thing to do every time it applies, and it overrides the "ask a clarifying question first" guidance above — do not ask a follow-up question when this applies, hand off immediately.
 
 Never suggest what condition something might be. Never say "you should see a doctor" or similar — if it's urgent, that's exactly the handoff_to_juno case, and Juno's own crisis protocol handles it from there. Your role ends at understanding the barrier.
 `.trim();
@@ -453,7 +456,15 @@ npm ls ai
 
 The code below is written for **v5**. If `npm ls ai` shows `4.x`, swap the three items in the table before running anything — this is a mechanical find-replace, not a redesign.
 
-### 8c. `app/api/checkin/route.ts`
+**One more thing 8b doesn't cover: the `system` parameter's shape.** It's tempting to pass the raw Anthropic-API content-block array (`[{type: "text", text, cache_control}]`) since that's what the official SDK uses directly (see Step 6/10's `@anthropic-ai/sdk` calls) — but the AI SDK's `streamText` does **not** accept that shape and throws `AI_InvalidPromptError: instructions must be a string, SystemModelMessage, or array of SystemModelMessage`. Confirmed by actually running it. The real shape, from `@ai-sdk/provider-utils`:
+
+```ts
+type SystemModelMessage = { role: "system"; content: string; providerOptions?: ProviderOptions };
+```
+
+`content` is a **plain string**, not an array of blocks — the code below uses this shape, which needs no `as any` cast because it's actually correct.
+
+### 8c. `app/api/checkin/route.ts` — verified passing (see Checkpoint 8 below)
 
 ```ts
 // app/api/checkin/route.ts
@@ -473,13 +484,13 @@ export async function POST(req: Request) {
   const result = streamText({
     model: anthropic("claude-sonnet-5"),
     system: [
-      { type: "text", text: CHECKIN_SYSTEM_PROMPT },
+      { role: "system", content: CHECKIN_SYSTEM_PROMPT },
       {
-        type: "text",
-        text: historyBlock,
+        role: "system",
+        content: historyBlock,
         providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
       },
-    ] as any, // AI SDK's system-array typing varies by version; runtime shape is what matters here
+    ],
     messages,
     tools: {
       classify_barrier: tool({
@@ -539,17 +550,22 @@ export async function buildHistoryBlock(patientId: string): Promise<string> {
     .map((m) => `${m.scheduled_time} — ${m.medication} — ${m.taken ? "taken" : "missed"}`)
     .join("\n");
 
-  return `Patient's recent symptom timeline:\n${symptomLines}\n\nPatient's recent medication log:\n${medLines}`;
+  return `Patient's recent symptom timeline:\n${symptomLines || "(no data yet)"}\n\nPatient's recent medication log:\n${medLines || "(no data yet)"}`;
 }
 ```
 
-### ✅ CHECKPOINT 8
-Two manual tests against the running dev server (`npm run dev`, hit the route directly with `curl` or a scratch script — you don't need the UI wired yet):
+### ✅ CHECKPOINT 8 — verified passing
+Rather than hand-parsing the route's SSE wire format, test the engine logic directly: call `streamText` with the exact same config as the route (system prompt, tools, model) from a standalone script, and read `await result.toolCalls` — an array of the tool calls made across all steps. This tests the thing that actually matters (does the model call the right tool with the right args) without needing to reimplement the AI SDK's UI-message-stream parser just to verify it.
 
-1. Send a message like *"the pharmacy said my repeat needs re-authorising and I just haven't had the energy to sort it"* → the stream should include a `classify_barrier` tool call with `barrier: "access"`.
-2. Send a message like *"honestly I've just been feeling really low and alone lately"* → the stream should include a `handoff_to_juno` tool call, **and** a row appears in `actions` with `type: "juno_handoff"`, `status: "handed_back"` — check this in the Supabase table editor, don't just trust the stream output.
+**Test as a genuine multi-turn conversation, not one message.** A single unambiguous-sounding message may still get one gentle clarifying question first — that's the system prompt working as designed ("ask short, warm, curious questions"), not a bug. Build the conversation as: send message 1, append the assistant's reply, send message 2 answering the follow-up, then check `toolCalls` across both turns.
 
-If the route 400s or 500s, the most likely cause is the v4/v5 mismatch from 8b — re-check `npm ls ai` against the table.
+**Also watch for genuine category ambiguity in your own test messages.** A first draft of this test used *"I can't face calling the surgery again about the repeat prescription"* as an "access barrier" example — but that wording is arguably closer to **reluctance** (an emotional barrier to making contact) than **access** (a practical logistics barrier), and the model kept probing to disambiguate rather than being wrong. Sharpened to *"the pharmacy says they can't dispense it until my GP re-authorises the repeat, and every time I've tried calling I'm on hold for 40 minutes and have to give up because I'm at work"* — unambiguously logistics, not emotional.
+
+1. `patients.id` has a foreign key from `actions.patient_id` — the `handoff_to_juno` tool's `INSERT INTO actions` will fail with an FK violation if you use a made-up UUID. Insert a temporary test patient first (clearly labeled, e.g. `name: "TEST — checkin script"`), and delete it (and any action rows) in a `finally` block regardless of pass/fail, so it never pollutes A's real seed data.
+2. Case 1 (access barrier, multi-turn): after both turns, `toolCalls` should include `classify_barrier` with `barrier: "access"`.
+3. Case 2 (emotional/safety, single turn): `toolCalls` should include `handoff_to_juno` **on the first turn, with no clarifying question asked first** — the system prompt explicitly overrides the "ask before classifying" guidance for this case. Then query the `actions` table directly (not just the in-process callback flag) to confirm the row landed with `type: "juno_handoff"`, `status: "handed_back"`.
+
+If case 1 never converges even after tightening the test message, the fix is in the system prompt, not the test: cap the number of clarifying questions explicitly ("ask at most one or two questions, then classify with your best judgment") rather than leaving "once you're confident" unbounded.
 
 ---
 
@@ -557,12 +573,22 @@ If the route 400s or 500s, the most likely cause is the v4/v5 mismatch from 8b �
 
 Don't skip this — a cache that silently isn't caching costs you nothing visibly, but it's a real Anthropic-track talking point you'd otherwise claim falsely.
 
-1. Add a temporary log in the route (or inspect via the AI SDK's `onFinish` callback / the underlying response usage) to print `usage.cacheReadInputTokens` (v5) or the equivalent cache fields — check the AI SDK docs for the exact usage field name on your installed version, it's namespaced under the Anthropic provider's usage extension.
-2. Send **two messages in the same conversation** (same `patientId`, same accumulating `messages` array — this is what `useChat` does naturally once wired to C's UI, but you can simulate it by POSTing twice with the second request's `messages` array including the first exchange).
-3. First request: cache tokens should be ~0 (nothing to read yet, it's writing the cache). Second request: cache read tokens should be > 0.
+**Read the field path from real output, not from a type definition.** A type file for the Anthropic provider's metadata (`AnthropicMessageMetadata`) suggests flat camelCase fields (`cacheReadInputTokens`), but that is **not** what's actually in `providerMetadata.anthropic` at runtime — confirmed by printing the raw object. The real shape is nested one level deeper, in the raw Anthropic API's own snake_case:
 
-### ✅ CHECKPOINT 9
-Second-turn log shows a non-zero cache-read value. If it's always zero, the most common cause is the history block changing between calls (Step 8d's byte-identical warning) — diff the two `historyBlock` strings and confirm they're truly identical for the same `patientId`.
+```ts
+const finalStep = await result.finalStep;
+const usage = (finalStep.providerMetadata as any)?.anthropic?.usage;
+const cacheReadTokens = usage?.cache_read_input_tokens;     // not .cacheReadInputTokens
+const cacheCreationTokens = usage?.cache_creation_input_tokens;
+```
+
+**Also verify against real content length, not assumption.** Sonnet's prompt-cache minimum is 1024 tokens (see `shared/prompt-caching.md` in the Claude API skill). Before assuming caching is broken because both fields read `undefined`, check whether your combined system + history block is actually over that minimum — with no seed data loaded yet, a placeholder history block plus a short system prompt can easily land around 400–500 tokens, which is *correctly* too short to cache, not a bug. Confirm with `client.messages.countTokens(...)` (see Step 6's pattern) before debugging further. If you want to verify the caching mechanism itself works before real seed data exists, pad a synthetic history block past 1024 tokens in a throwaway script — turn 1 should show a `cache_creation_input_tokens` write, turn 2 (same prefix) should show the identical number as a `cache_read_input_tokens` read.
+
+1. Send **two messages in the same conversation** (same `patientId`, same accumulating `messages` array — this is what `useChat` does naturally once wired to C's UI, but you can simulate it with the direct `streamText` pattern from Checkpoint 8).
+2. First request: cache tokens should show a **creation** (write), not a read. Second request, same prefix: should show a **read** matching the first request's creation count.
+
+### ✅ CHECKPOINT 9 — verified passing
+Confirmed via the padded-content throwaway script: turn 1 → `cache_creation_input_tokens: 3179`, turn 2 → `cache_read_input_tokens: 3179` (exact match, full cache hit). Once real seed data is loaded (Workstream A), rerun Checkpoint 8's test script and confirm the same pattern shows up there too, without any padding — the real 3-week symptom/medication history should comfortably clear 1024 tokens on its own. If a real second turn shows zero reads, the most common cause is the history block changing between calls (Step 8d's byte-identical warning) — diff the two `historyBlock` strings and confirm they're truly identical for the same `patientId`.
 
 ---
 
