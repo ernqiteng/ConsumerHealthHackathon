@@ -5,10 +5,10 @@
 // Tests the webhook route's business logic against a REAL (if contentless)
 // ElevenLabs conversation ID from an earlier test call — exercises the full
 // path: DB lookup by conversation_id, real getConversation() fetch, real
-// Haiku summarization, DB write-back. Does NOT test signature verification
-// (ELEVENLABS_WEBHOOK_SECRET is left unset for this test — see the route's
-// own header comment on why that scheme is unverified).
-import { randomUUID } from "crypto";
+// Haiku summarization, DB write-back. Signature verification itself has its
+// own dedicated test (scripts/test-webhook-signature.ts) — this script signs
+// requests only so it isn't blocked by ELEVENLABS_WEBHOOK_SECRET now being set.
+import { randomUUID, createHmac } from "crypto";
 import { supabaseAdmin } from "../lib/supabase/admin";
 
 const BASE_URL = "http://localhost:3000";
@@ -16,6 +16,14 @@ const BASE_URL = "http://localhost:3000";
 // exists in ElevenLabs but never connected, so its transcript is empty.
 // That's fine: this test verifies the webhook's plumbing, not call content.
 const REAL_CONVERSATION_ID = "conv_5601kyctps8xf9r8g0y13ca568e2";
+
+const SECRET = process.env.ELEVENLABS_WEBHOOK_SECRET;
+function signedHeaders(body: string): Record<string, string> {
+  if (!SECRET) return {};
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const hash = createHmac("sha256", SECRET).update(`${timestamp}.${body}`).digest("hex");
+  return { "elevenlabs-signature": `t=${timestamp},v0=${hash}` };
+}
 
 let failures = 0;
 const fail = (msg: string) => {
@@ -42,27 +50,33 @@ async function main() {
 
   try {
     console.log("--- Case 1: missing conversation_id -> 400 ---");
+    const body1 = JSON.stringify({});
     const r1 = await fetch(`${BASE_URL}/api/elevenlabs/webhook`, {
       method: "POST",
-      body: JSON.stringify({}),
+      headers: signedHeaders(body1),
+      body: body1,
     });
     console.log("  status:", r1.status);
     if (r1.status !== 400) fail(`expected 400, got ${r1.status}`);
     else ok("400 on missing conversation_id");
 
     console.log("\n--- Case 2: unknown conversation_id -> 404 ---");
+    const body2 = JSON.stringify({ conversation_id: "conv_does_not_exist" });
     const r2 = await fetch(`${BASE_URL}/api/elevenlabs/webhook`, {
       method: "POST",
-      body: JSON.stringify({ conversation_id: "conv_does_not_exist" }),
+      headers: signedHeaders(body2),
+      body: body2,
     });
     console.log("  status:", r2.status);
     if (r2.status !== 404) fail(`expected 404, got ${r2.status}`);
     else ok("404 on unknown conversation_id");
 
     console.log("\n--- Case 3: real conversation_id -> full path runs ---");
+    const body3 = JSON.stringify({ conversation_id: REAL_CONVERSATION_ID });
     const r3 = await fetch(`${BASE_URL}/api/elevenlabs/webhook`, {
       method: "POST",
-      body: JSON.stringify({ conversation_id: REAL_CONVERSATION_ID }),
+      headers: signedHeaders(body3),
+      body: body3,
     });
     console.log("  status:", r3.status, await r3.text());
     if (r3.status !== 200) {
