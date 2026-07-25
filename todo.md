@@ -49,7 +49,7 @@ Registered via `POST /v1/workspace/webhooks`, linked to the agent via `PATCH /v1
 Not a script — click through the real dashboard: notice fires automatically → real check-in conversation → real call placed → confirmation trail updates live via Realtime. This is the point where Flow 1's last checklist item actually gets checked off for real.
 
 ### 7. Then: rehearsals (Step 18 in `ai.md`)
-Decide who plays the receptionist, verify their number in Twilio, run a genuinely-improvised rehearsal call, record the cleanest run as a backup clip. Nothing technical blocks this once #6 is done.
+Receptionist number (+447887806001) is verified in Twilio and already matches what's set on both `providers` rows in Supabase — no DB change needed. Left to do: run a genuinely-improvised rehearsal call, record the cleanest run as a backup clip. Nothing technical blocks this once #6 is done.
 
 ---
 
