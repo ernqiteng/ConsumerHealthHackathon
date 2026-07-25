@@ -1,70 +1,53 @@
-# Your to-do list — everything that needs YOU specifically
+# Your to-do list — fresh after merging `ernqi` into `ayo`
 
-Everything in `tasks-ai-voice.md` Steps 0–17 that could be built and tested by code is done (25 commits, all passing). Everything below is stuff only you (or a teammate, or a dashboard) can do — I can't do any of it myself. Roughly in priority order.
-
----
-
-## 1. Git — push your work ✅ DONE
+`ernqi`'s branch (Workstream A — Supabase) is now merged, conflicts resolved, fully regression-tested, and pushed. Real seed data (Maya Chen) exists and the engine code has been verified against it for the first time. Full detail below; skim the bold lines if you're in a hurry.
 
 ---
 
-## 2. Decide how to handle the real-call blocker (Step 11)
-Twilio places the call cleanly, but ElevenLabs never joins it ("No answer" despite a real 13-second answered call) — very likely the Twilio trial-account disclaimer interfering with ElevenLabs' answer-detection window. You chose to park this and use the widget instead, but the widget itself hasn't actually been tested yet. Pick one:
+## What the merge actually brought in, and what I did with it
 
-- **Test the ElevenLabs browser widget yourself** — dashboard → your Kuno agent → test widget. If this works, it likely also unblocks Step 16b and Step 17's live testing (they don't need Twilio specifically, just a completing conversation).
-- **Upgrade the Twilio account out of trial** (removes the forced disclaimer, the most likely actual fix) — costs a small amount, your call given the £10.36 trial credit already sitting there.
-- Live with real telephony not working and lean on the documented Fallback 2 (widget) / Fallback 3 (recorded clip) for the actual demo.
+**7 real conflicts, all resolved deliberately (not auto-merged blindly):**
+- `lib/types.ts` — kept my `conversation_id` field on `Action` (needed by the engine), added their `SymptomLog` type I was missing.
+- `lib/supabase/admin.ts` — **kept mine**, not theirs. Theirs uses the `server-only` package, which I found this session throws unconditionally outside Next's bundler and breaks every standalone test script. Their version would have silently broken all 9 of my engine test scripts if merged in.
+- `lib/supabase/client.ts`, `next.config.ts` — trivial, kept mine (functionally identical to theirs).
+- `.gitignore` — merged both (kept my organized structure, added their yarn-safety patterns, `*.pem`, `supabase/.temp/`).
+- `package.json` — merged dependency lists (their `pg`/`dotenv`/`@types/pg` for `reseed.mjs`, my `@anthropic-ai/sdk`/`ai`/`zod`/`tsx` for the engine; dropped `server-only` since it's not used).
+- `package-lock.json` — regenerated for real via `npm install`, never hand-merged.
 
-**This blocks:** Step 11 itself, a full live Flow 1/Flow 2 demo run, Step 18 (rehearsals).
+**Two post-merge fixes needed** (found via full regression, not guessed):
+- `lib/mocks.ts` had two mock actions missing the `conversation_id` field — fixed.
+- `tsconfig.json` was type-checking `supabase/functions/notice-scan/index.ts` — a **Deno** Edge Function, wrong runtime entirely for our Node/Next config. Excluded `supabase/functions/**`.
+
+**Full regression after all fixes — everything passes:** `tsc --noEmit` clean, `next build` succeeds, and all 9 engine test scripts (notice, guardrails, act, confirm, checkin, red-team, consolidated engine, flow2, webhook) plus a live route check all green.
+
+**Real seed data now exists and I verified engine code against it directly** (read-only, didn't touch A's rows): `pickScheduleDate` and `buildHistoryBlock` both work correctly against the actual Maya Chen patient. Pacing shows today open, tomorrow + day 3 protected, exactly per plan. RLS is genuinely live (tested with the anon key: reads work, writes correctly blocked). There's already a real `proposed` action row in the table, timestamped today — strong evidence A's `notice-scan` cron Edge Function has already fired for real against the live data.
 
 ---
 
-## 3. Fix the ElevenLabs agent's actual configuration ✅ DONE
+## 1. Confirm the `notice-scan` Edge Function is actually deployed and scheduled
+I can't check Supabase's deployment/cron status directly (needs the Supabase CLI or dashboard, not the data API key I have). The evidence points to it working (a correctly-shaped `proposed` action already exists, freshly timestamped) — but confirm with A directly: is it deployed, is cron actually configured (Dashboard → Integrations → Cron per `implementation.md` A7), and at what interval? This is the literal "no manual trigger needed" success criterion for Flow 1.
 
-Fixed directly via the ElevenLabs API (PATCH `/v1/convai/agents/{agent_id}`), verified with a fresh `GET` afterward (not just trusting the PATCH response — its response body has a quirk where `phone_numbers` shows empty even though the real assignment is untouched, confirmed separately via `/v1/convai/phone-numbers`):
+## 2. Get `DATABASE_URL` into `.env.local`
+`scripts/reseed.mjs` (from the merge) needs a **direct Postgres connection string**, not the Supabase REST URL/keys already in `.env.local` — it runs raw SQL including a `do $$ ... $$` block that can't go through PostgREST. Find it in Supabase Dashboard → Project Settings → Database (or `supabase/.temp/pooler-url` per the script's own error message) and add it. Once this exists, **anyone can reseed with `npm run reseed`** instead of hand-writing SQL — and I could apply future schema changes myself instead of asking you each time.
 
-- **System prompt** replaced the generic default with the real Kuno persona: introduces itself, states the logistics-only goal, deflects anything clinical ("I can't speak to that — that's between the patient and their clinician"), confirms the outcome before ending the call.
-- **LLM switched from `gemini-2.5-flash` to `claude-sonnet-5`** — tried as an isolated PATCH first to see if it would even validate; it did, first try, no error. Now the live conversational layer runs on Claude too, not just the pre-call reasoning.
-- Confirmed nothing else got clobbered by the partial updates: `tool_ids`, `built_in_tools`, `first_message`, and the phone number assignment are all exactly as they were.
-
----
+## 3. Real-call blocker — still open, your decision from before
+Unchanged since last time: Twilio places the call cleanly, ElevenLabs never joins it. Test the browser widget yourself, or upgrade Twilio out of trial. This still blocks a full live demo run and Step 18 rehearsals.
 
 ## 4. Deploy to Vercel
-Needed for two things specifically:
-- **Step 16b** — attaching the `check_pacing_window` tool to the live agent needs a real public URL; `localhost` is unreachable from ElevenLabs' servers. (The tool's schema is already confirmed correct via a safe non-destructive probe — see `ai.md` Step 16b — just needs the real URL swapped in.)
-- **Step 17** — the post-call webhook needs a public URL for ElevenLabs to actually deliver to.
+Still needed for: attaching the `check_pacing_window` tool to the live agent (schema already confirmed correct, just needs a real URL), and the post-call webhook actually receiving deliveries. Push all `.env.local` vars into Vercel's project settings when you do this, including `DATABASE_URL` if C or A's tooling needs it there too.
 
-Env vars from `.env.local` need to go into Vercel's project settings — all of them, plus the one below.
+## 5. Register the post-call webhook + find the real signing secret
+Once deployed: point ElevenLabs' webhook config at `https://<your-url>/api/elevenlabs/webhook`, get the real signing secret, set `ELEVENLABS_WEBHOOK_SECRET`. The signature-verification code is explicitly flagged in the route as unverified against ElevenLabs' actual scheme — check it matches once you have real docs/dashboard access to confirm.
 
----
+## 6. Merge `angie`'s branch next (Workstream C — frontend)
+Not touched this session — you only asked for `ernqi`. Checked read-only: it has real dashboard work (pacing strip, check-in/consent flow, confirmation trail, mock live-call progression) and, predictably, the **same convergent-duplication pattern** — their own `types.ts`, `lib/supabase/*`, `package.json`, scaffold files. Expect the same categories of conflicts as this merge, plus real `app/` component conflicts since they've built actual UI there. Worth doing soon while the resolution pattern is fresh — happy to do this one the same way whenever you're ready.
 
-## 5. Register the post-call webhook in the ElevenLabs dashboard, once deployed
-- Point it at `https://<your-deployed-url>/api/elevenlabs/webhook`.
-- Find the actual webhook signing secret ElevenLabs gives you and set it as `ELEVENLABS_WEBHOOK_SECRET` in `.env.local` / Vercel. **Important:** the signature-verification code I wrote is explicitly flagged as unverified (a common HMAC pattern, not confirmed against ElevenLabs' real scheme — there was no safe way to test this without a live delivery). Check the header name and algorithm against whatever the dashboard/docs actually show when you get there, and fix `verifySignature` in `app/api/elevenlabs/webhook/route.ts` if it doesn't match.
-- Until this is set, the webhook silently skips signature checking (fine for dev, not fine to ship as-is).
-
----
-
-## 6. Coordinate with Workstream A (Supabase)
-- **Seed data still doesn't exist** — every engine test in this session created and deleted its own temporary patient because there's nothing real to test against yet. The whole system works, but nobody's actually seen it run against the real Maya Chen patient.
-- Flag to A: the `actions.conversation_id` column was missing from the live schema and I had you add it directly (`alter table actions add column conversation_id text;`) — make sure this lands in A's actual migration file too, or it'll look like it was never part of the plan.
-
----
-
-## 7. Coordinate with Workstream C (frontend)
-- The Next.js app was scaffolded by me this session (previously nobody had run `create-next-app` yet) — make sure C pulls this before starting their own work, rather than re-scaffolding and conflicting.
-- `/api/checkin` streams via the Vercel AI SDK's `toUIMessageStreamResponse()` — confirm this is genuinely what C's `useChat` integration expects on their end; I verified the server side works correctly, not the actual frontend wiring.
-
----
-
-## 8. Once real calling works: rehearsals (Step 18)
-- Decide who plays the receptionist and get their number verified in Twilio.
-- Full rehearsal call, genuinely improvised on their end.
-- Record the cleanest run as the Fallback 3 backup clip.
-- Practice narrating the Twilio trial disclaimer line, if still on trial.
+## 7. Tell A their `conversation_id` migration fix landed via a raw `ALTER TABLE`, not their migration file
+Earlier in the build I had you run `alter table actions add column conversation_id text;` directly against the live DB before this merge existed. Now that A's `0001_schema.sql` is merged in, check whether it already includes that column (if A added it independently) or whether the migration file is now out of sync with the live schema — the live DB has it either way, but the **file** should match, or a future fresh migration run will recreate the table without it.
 
 ---
 
 ## Not blocking you — for awareness only
-- `DEMO_RECEIVING_NUMBER` is currently your own number (`+447887806001`), used for testing. Confirm this is still right closer to demo day, or update it.
-- Voice Design for a distinct Kuno voice (`ai.md` Step 2) — small polish item, not confirmed either way from what I could see.
+- `DEMO_RECEIVING_NUMBER` still your own number, confirm before demo day.
+- Voice Design for the Kuno voice — not confirmed either way.
+- The two providers in the seed (Riverside GP Practice, City Cardiology Clinic) both point at the same demo number — fine for now, just don't be surprised both "practices" ring the same phone.
