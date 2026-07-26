@@ -41,3 +41,7 @@ pnpm-debug.log*
 .idea/
 .vscode/
 *.pem
+
+# relay dev fixtures — captured real call audio, not for commit
+relay/fixtures/
+relay/node_modules/

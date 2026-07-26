@@ -4,7 +4,8 @@ import { confirmAction } from "@/lib/engine/confirm";
 
 export const runtime = "nodejs";
 
-const SELECT_FIELDS = "status, call_brief, confirmation_transcript, summary, conversation_id";
+const SELECT_FIELDS =
+  "status, call_brief, confirmation_transcript, summary, conversation_id, live_transcript";
 
 // Polled by LiveCallView while a call is in flight, so the UI reflects the
 // real action row instead of a canned transcript on a timer. Polling
@@ -27,11 +28,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const conversation = await getConversation(data.conversation_id);
   if (conversation.status !== "done" && conversation.status !== "failed") {
-    // Still ringing / in progress on ElevenLabs' side — pass along whatever
-    // partial transcript exists so far (empty array while still ringing).
+    // Still ringing / in progress on ElevenLabs' side. ElevenLabs itself
+    // never populates this mid-call (confirmed repeatedly by real-call
+    // testing — see live-transcript-plan.md), so in practice this is always
+    // empty; if that ever changes, prefer it since it's the authoritative
+    // source. Otherwise fall back to the DB column the live-transcript relay
+    // writes to (see relay/), which is genuinely live. Either way this is
+    // best-effort — an empty result here just means the UI shows its
+    // reveal-at-completion fallback, exactly as it always has.
+    const elevenLabsLive = formatTranscript(conversation.transcript ?? []);
     return Response.json({
       ...data,
-      live_transcript: formatTranscript(conversation.transcript ?? []),
+      live_transcript: elevenLabsLive || data.live_transcript || "",
     });
   }
 
