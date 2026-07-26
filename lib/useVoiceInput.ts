@@ -3,13 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 // BCP-47 locale tags the Web Speech API expects — matches lib/languages.ts's
-// CHECKIN_LANGUAGES codes. Yoruba's browser STT support is unconfirmed (the
-// same gap as ElevenLabs' TTS) — rather than assuming either way, the hook
-// just surfaces whatever the browser itself reports via onerror.
+// CHECKIN_LANGUAGES codes.
 const RECOGNITION_LOCALE: Record<string, string> = {
   en: "en-US",
   zh: "zh-CN",
-  yo: "yo-NG",
 };
 
 function getSpeechRecognitionCtor(): (new () => SpeechRecognition) | null {
