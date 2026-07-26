@@ -29,7 +29,8 @@
       "Bash(rm -rf .git/refs/original/)",
       "Bash(FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --msg-filter 'sed -e \"/^Co-Authored-By: Claude Sonnet 5/d\"' fe9b4f0..HEAD)",
       "Bash(git update-index *)",
-      "Bash(git diff-index *)"
+      "Bash(git diff-index *)",
+      "Bash(git -C /Users/Ayomide/ConsumerHealthHackathon check-ignore -v .env.local)"
     ]
   }
 }

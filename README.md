@@ -20,6 +20,7 @@ Background, the original brief, the build plan, and per-workstream task breakdow
 | [`docs/tasks-ai-voice.md`](docs/tasks-ai-voice.md) | Workstream B (Claude engine + ElevenLabs/Twilio) task breakdown |
 | [`docs/tasks-frontend-ux.md`](docs/tasks-frontend-ux.md) | Workstream C (dashboard UI) task breakdown |
 | [`docs/ai.md`](docs/ai.md) | Step-by-step build log for Workstream B, with every real bug found and how it was fixed |
+| [`docs/elevenlabs.md`](docs/elevenlabs.md) | How to switch the ElevenLabs account (keys needed, agent prompt, tool, webhook) if we run out of credits |
 | [`docs/fix.md`](docs/fix.md) | Corrections to the original plan docs, found during the build |
 | [`docs/todo2.md`](docs/todo2.md) | An earlier intermediate to-do list, superseded by the root `todo.md` |
 
