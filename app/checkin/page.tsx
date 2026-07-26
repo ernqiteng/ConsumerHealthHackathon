@@ -5,13 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import Image from "next/image";
-import { HeartHandshake } from "lucide-react";
+import { HeartHandshake, Mic, MicOff } from "lucide-react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart, isToolUIPart, getToolName, type UIMessage } from "ai";
 import ReadAloudText from "@/components/ReadAloudText";
 import TranscriptBubble from "@/components/TranscriptBubble";
 import { checkinOpener, checkinUiStrings } from "@/lib/languages";
 import { mockCheckinScript } from "@/lib/mock/checkin-script";
+import { useVoiceInput } from "@/lib/useVoiceInput";
 
 // Gate for the screens-2/3 mock playback path — see p2&3.md Phase 0. Never
 // set to "1" in committed env files; local-only, for building/testing the UI
@@ -31,6 +32,9 @@ function CheckinPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const language = searchParams.get("lang") ?? "zh";
+  // "Talk with Kuno" (voice) vs "Chat with Kuno" (typed) — same component,
+  // same conversation, only the input method differs, per the UI brief.
+  const voiceMode = searchParams.get("mode") === "voice";
 
   const [patient, setPatient] = useState<PatientContext | null>(null);
   const [state, setState] = useState<CheckInState>("chat");
@@ -176,6 +180,18 @@ function CheckinPage() {
     if (!inputValue.trim() || chatBusy) return;
     sendMessage({ text: inputValue.trim() });
     setInputValue("");
+  };
+
+  // Voice input (Talk with Kuno) — called unconditionally, above the
+  // state === "handoff"/"access" early returns below (Rules of Hooks).
+  const voiceInput = useVoiceInput(language);
+  const handleMicToggle = () => {
+    if (voiceInput.isListening) {
+      voiceInput.stop();
+      return;
+    }
+    if (MOCK_MODE || chatBusy) return;
+    voiceInput.start((text) => sendMessage({ text }));
   };
 
   if (state === "handoff") {
@@ -348,6 +364,42 @@ function CheckinPage() {
             >
               {ui.quickReplies[2]}
             </button>
+          </div>
+        )}
+
+        {voiceMode && !MOCK_MODE && (
+          <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl bg-card p-4 shadow-sm">
+            {voiceInput.isSupported ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleMicToggle}
+                  disabled={chatBusy}
+                  aria-pressed={voiceInput.isListening}
+                  aria-label={voiceInput.isListening ? "Stop listening" : "Start speaking"}
+                  className={`flex h-14 w-14 items-center justify-center rounded-full text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                    voiceInput.isListening
+                      ? "animate-pulse bg-rose-strong hover:bg-rose-strong-hover"
+                      : "bg-kuno-accent hover:bg-kuno-accent-deep"
+                  }`}
+                >
+                  {voiceInput.isListening ? <MicOff size={22} /> : <Mic size={22} />}
+                </button>
+                <p className="text-sm font-semibold text-kuno-accent-deep">
+                  {voiceInput.isListening ? "Listening…" : "Tap to speak"}
+                </p>
+                {voiceInput.interimText && (
+                  <p className="text-sm italic text-ink-subtle">{voiceInput.interimText}</p>
+                )}
+                {voiceInput.error && (
+                  <p className="text-sm font-semibold text-rose-strong">{voiceInput.error}</p>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-ink-subtle">
+                Voice input isn&apos;t supported in this browser — use the text box below.
+              </p>
+            )}
           </div>
         )}
 

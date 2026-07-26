@@ -27,12 +27,20 @@ export default function AttentionCard({ language }: AttentionCardProps) {
             className="mt-3 max-w-2xl leading-7 text-blue-ink/80"
             buttonClassName="bg-card text-blue-strong hover:bg-blue-soft"
           />
-          <Link
-            href={`/checkin?lang=${encodeURIComponent(language)}`}
-            className="mt-5 inline-block rounded-full bg-blue-strong px-6 py-3 font-semibold text-white transition hover:bg-blue-strong-hover"
-          >
-            Start check-in
-          </Link>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link
+              href={`/checkin?lang=${encodeURIComponent(language)}`}
+              className="inline-block rounded-full bg-blue-strong px-6 py-3 font-semibold text-white transition hover:bg-blue-strong-hover"
+            >
+              Start check-in
+            </Link>
+            <Link
+              href={`/checkin?lang=${encodeURIComponent(language)}&mode=voice`}
+              className="inline-block rounded-full bg-card px-6 py-3 font-semibold text-blue-strong shadow-sm transition hover:bg-blue-soft"
+            >
+              Talk with Kuno
+            </Link>
+          </div>
         </div>
       </div>
     </section>
