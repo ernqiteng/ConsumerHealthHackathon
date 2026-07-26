@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import type { Action } from "@/lib/types";
 import { actionTypeIcon, actionTypeLabel, actionStatusLabel } from "@/lib/actionLabels";
+import ReadAloudText from "@/components/ReadAloudText";
 
 type ConfirmationTrailProps = {
   actions: Action[];
@@ -12,11 +13,11 @@ type ConfirmationTrailProps = {
 
 const statusStyles: Record<Action["status"], string> = {
   proposed: "bg-[#f1f0ec] text-ink-muted",
-  scheduled: "bg-accent-tint text-accent-ink",
-  calling: "bg-accent-tint text-accent",
-  completed: "bg-accent-tint text-accent",
-  handed_back: "bg-juno-tint text-juno",
-  failed: "bg-danger-tint text-danger",
+  scheduled: "bg-rose-soft text-rose-strong",
+  calling: "bg-rose-soft text-rose-strong",
+  completed: "bg-green-soft text-green-strong",
+  handed_back: "bg-lavender-soft text-lavender-strong",
+  failed: "bg-peach-soft text-peach-strong",
 };
 
 function formatActionTime(action: Action) {
@@ -41,15 +42,22 @@ export default function ConfirmationTrail({ actions }: ConfirmationTrailProps) {
   const [openTranscript, setOpenTranscript] = useState<string | null>(null);
 
   return (
-    <section className="rounded-3xl border border-card-border bg-card p-6 shadow-sm">
-      <p className="text-sm font-medium text-accent-ink">Confirmation trail</p>
-      <h2 className="mt-1 text-xl font-semibold">What Kuno has done</h2>
-      <p className="mt-2 text-ink-muted">
-        Every action is visible, reviewable, and confirmed.
-      </p>
+    <section className="rounded-3xl bg-rose-soft p-6 shadow-sm">
+      <div className="flex gap-3">
+        <span className="mt-1 text-2xl leading-none" aria-hidden>
+          ✏️
+        </span>
+        <div>
+          <p className="text-sm font-semibold text-rose-ink">Confirmation trail</p>
+          <h2 className="mt-1 text-xl font-bold text-rose-ink">What Kuno has done</h2>
+          <p className="mt-2 text-rose-ink/80">
+            Every action is visible, reviewable, and confirmed.
+          </p>
+        </div>
+      </div>
 
       {actions.length === 0 ? (
-        <p className="mt-6 text-ink-muted">
+        <p className="mt-6 text-rose-ink/70">
           Nothing yet — Kuno only acts when there&apos;s something worth doing.
         </p>
       ) : (
@@ -69,18 +77,18 @@ export default function ConfirmationTrail({ actions }: ConfirmationTrailProps) {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.4, ease: "easeOut" }}
-                  className="rounded-2xl border border-card-muted-border bg-card-muted p-4"
+                  className="rounded-2xl bg-card p-4 shadow-sm"
                 >
                   <div className="flex gap-3">
-                    <div className="mt-1 rounded-full bg-accent-tint p-2 text-accent">
+                    <div className="mt-1 rounded-full bg-rose-soft p-2 text-rose-strong">
                       <Icon size={18} />
                     </div>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-semibold">{actionTypeLabel[action.type]}</h3>
+                        <h3 className="font-bold text-ink">{actionTypeLabel[action.type]}</h3>
                         <span
-                          className={`rounded-full px-2 py-1 text-xs font-medium ${statusStyles[action.status]}`}
+                          className={`rounded-full px-2 py-1 text-xs font-semibold ${statusStyles[action.status]}`}
                         >
                           {action.status === "completed" && (
                             <CheckCircle2 className="mr-1 inline" size={12} />
@@ -90,7 +98,12 @@ export default function ConfirmationTrail({ actions }: ConfirmationTrailProps) {
                       </div>
 
                       {description && (
-                        <p className="mt-2 leading-6 text-ink-muted">{description}</p>
+                        <ReadAloudText
+                          text={description}
+                          leadIn={`${actionTypeLabel[action.type]}. ${actionStatusLabel[action.status]}.`}
+                          className="mt-2 leading-6 text-ink-muted"
+                          buttonClassName="bg-rose-soft text-rose-strong hover:bg-rose-soft/70"
+                        />
                       )}
                       <p className="mt-3 text-sm text-ink-subtle" suppressHydrationWarning>
                         {formatActionTime(action)}
@@ -101,7 +114,7 @@ export default function ConfirmationTrail({ actions }: ConfirmationTrailProps) {
                           onClick={() =>
                             setOpenTranscript(isOpen ? null : action.id)
                           }
-                          className="mt-4 flex items-center gap-2 text-sm font-medium text-accent hover:text-accent-strong"
+                          className="mt-4 flex items-center gap-2 text-sm font-semibold text-rose-strong hover:text-rose-strong-hover"
                         >
                           Exactly what was said, to whom
                           <ChevronDown
@@ -112,7 +125,7 @@ export default function ConfirmationTrail({ actions }: ConfirmationTrailProps) {
                       )}
 
                       {isOpen && transcriptLines && (
-                        <div className="mt-3 space-y-3 rounded-xl border border-accent-border bg-white p-4 text-sm leading-6 text-ink-muted">
+                        <div className="mt-3 space-y-3 rounded-xl bg-rose-soft/40 p-4 text-sm leading-6 text-ink-muted">
                           {transcriptLines.map((line, index) => (
                             <p key={index}>{line}</p>
                           ))}
