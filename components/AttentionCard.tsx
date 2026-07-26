@@ -8,6 +8,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart, isToolUIPart, getToolName, type UIMessage } from "ai";
 import LiveCallView from "@/components/LiveCallView";
 import ReadAloudText from "@/components/ReadAloudText";
+import TranscriptBubble from "@/components/TranscriptBubble";
 import { checkinOpener, checkinUiStrings } from "@/lib/languages";
 import { mockCheckinScript } from "@/lib/mock/checkin-script";
 
@@ -327,25 +328,17 @@ export default function AttentionCard({
 
         <div className="mt-4 flex flex-col gap-3">
           {displayTurns.map((turn) => (
-            <div key={turn.key} className={`flex ${turn.isKuno ? "justify-start" : "justify-end"}`}>
-              <div
-                className={
-                  turn.isKuno
-                    ? "w-fit max-w-[80%] rounded-2xl bg-card p-4 leading-7 text-ink shadow-sm"
-                    : "w-fit max-w-[80%] rounded-2xl bg-kuno-accent px-4 py-3 leading-7 text-white shadow-sm"
-                }
-              >
-                {turn.isKuno && readAloudChat ? (
-                  <ReadAloudText
-                    text={turn.text}
-                    className="leading-7 text-ink"
-                    buttonClassName="bg-kuno-accent/10 text-kuno-accent-deep hover:bg-kuno-accent/20"
-                  />
-                ) : (
-                  <p>{turn.text}</p>
-                )}
-              </div>
-            </div>
+            <TranscriptBubble key={turn.key} side={turn.isKuno ? "left" : "right"}>
+              {turn.isKuno && readAloudChat ? (
+                <ReadAloudText
+                  text={turn.text}
+                  className="leading-7 text-ink"
+                  buttonClassName="bg-kuno-accent/10 text-kuno-accent-deep hover:bg-kuno-accent/20"
+                />
+              ) : (
+                <p>{turn.text}</p>
+              )}
+            </TranscriptBubble>
           ))}
 
           {!MOCK_MODE && status === "submitted" && (
