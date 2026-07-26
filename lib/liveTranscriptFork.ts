@@ -40,15 +40,27 @@ async function waitForCallAnswered(callSid: string, sid: string, auth: string, t
 
 export async function startLiveTranscriptFork(opts: { callSid: string | null; actionId: string }): Promise<void> {
   const wssUrl = process.env.LIVE_TRANSCRIPT_WSS_URL;
-  if (!wssUrl || !opts.callSid) return; // feature disabled, or ElevenLabs didn't return a callSid
+  if (!wssUrl) {
+    console.log("[liveTranscriptFork] LIVE_TRANSCRIPT_WSS_URL unset — skipping (feature disabled)");
+    return;
+  }
+  if (!opts.callSid) {
+    console.warn(`[liveTranscriptFork] no callSid for action ${opts.actionId} — skipping (see elevenlabs.ts warning above)`);
+    return;
+  }
 
   try {
     const sid = process.env.TWILIO_ACCOUNT_SID;
     if (!sid) return;
     const auth = twilioAuthHeader();
 
+    console.log(`[liveTranscriptFork] waiting for ${opts.callSid} to be answered...`);
     const answered = await waitForCallAnswered(opts.callSid, sid, auth, 45_000);
-    if (!answered) return;
+    if (!answered) {
+      console.log(`[liveTranscriptFork] ${opts.callSid} never reached in-progress within 45s — skipping`);
+      return;
+    }
+    console.log(`[liveTranscriptFork] ${opts.callSid} answered — attaching stream`);
 
     const body = new URLSearchParams({ Url: wssUrl, Track: "both_tracks" });
     body.append("Parameter1.Name", "action_id");
@@ -61,6 +73,8 @@ export async function startLiveTranscriptFork(opts: { callSid: string | null; ac
     });
     if (!res.ok) {
       console.warn(`[liveTranscriptFork] stream attach failed (${res.status}): ${await res.text()}`);
+    } else {
+      console.log(`[liveTranscriptFork] stream attach succeeded for action ${opts.actionId}`);
     }
   } catch (err) {
     console.warn("[liveTranscriptFork] failed, continuing without live transcript:", err);

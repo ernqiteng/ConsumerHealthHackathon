@@ -148,37 +148,62 @@ one lands.
 
 ## Phase 4 — End-to-end with a real call
 
-- Relay running locally + ngrok tunnel (free tier, one command) →
-  `LIVE_TRANSCRIPT_WSS_URL=wss://<ngrok-id>.ngrok.io` in `.env.local`.
-- One real receptionist call from the UI. Watch `/call/[actionId]`: bubbles
-  should appear **mid-call**, correctly attributed, auto-scrolling. At
-  completion, ElevenLabs' authoritative transcript takes over seamlessly
-  (wording may differ slightly from Deepgram's — that's fine and expected;
-  the completed view always shows ElevenLabs' version).
-- Also verify the failure path live: kill the relay mid-call on a second
-  test → UI degrades to today's behavior, call unaffected.
+**Status: done, verified with a real call, working end-to-end.** Relay
+(`npm start` in `relay/`) + a free `cloudflared` tunnel (`cloudflared tunnel
+--url http://localhost:8788`) + `LIVE_TRANSCRIPT_WSS_URL=wss://<tunnel-id>
+.trycloudflare.com` in `.env.local`, then one real receptionist call from the
+UI. Confirmed via Playwright watching `/call/[actionId]` live: bubbles
+started appearing at t=12s into the call and grew continuously (Kuno and
+Receptionist both, correctly attributed and ordered) through t=64s, then at
+completion the view correctly switched to ElevenLabs' own authoritative
+transcript (fewer, more consolidated lines than Deepgram's — expected, since
+Deepgram segments by speech pause where ElevenLabs consolidates per
+conversational turn). Zero UI code changed to make this work, as designed.
+Relay logs confirmed the full chain: `callSid` present in ElevenLabs'
+response (empirically confirmed against our own account, not just docs),
+`after()` survived past the response, the answered-poll worked, stream
+attach succeeded. The call itself completed completely normally throughout.
+
+One real bug caught and fixed along the way: `startLiveTranscriptFork`'s
+early returns (missing `wssUrl`/`callSid`) were originally silent — the
+first real end-to-end attempt looked identical to a total failure with zero
+diagnostic trace anywhere. Added explicit logging at every decision point
+before re-testing; the second attempt is the one described above.
+
+Not yet done, not yet needed: the failure-path re-verification (kill the
+relay mid-call, confirm graceful degradation) — the fail-open code paths are
+in place and reasoned through, but not separately exercised live.
 
 ## Phase 5 — Demo hardening + deploy story
 
 - Deployed Vercel app + relay: the relay can't run on Vercel (no persistent
-  websockets). Demo setup = relay + ngrok on the demo laptop (which is
-  already running things), `LIVE_TRANSCRIPT_WSS_URL` set in Vercel env. A
-  free Railway/Render service is the stretch alternative if a
-  laptop-independent deploy is wanted.
-- Pre-demo checklist addition: start relay + ngrok before the demo, or
-  consciously unset the env var and fall back to reveal-at-end (which is
-  already rehearsed and honest).
-- Security note (accepted hackathon shortcut, documented): the relay
-  validates the `start` event's `callSid`/`action_id` pair against the
-  actions table before writing; full Twilio signature validation on the
-  websocket upgrade is out of scope.
+  websockets). Demo setup = relay + a fresh `cloudflared` tunnel on the demo
+  laptop (already running things), `LIVE_TRANSCRIPT_WSS_URL` set in Vercel
+  env to that session's tunnel URL — **the free tunnel URL changes every
+  restart**, so this has to be re-set right before the demo, not once in
+  advance. A free Railway/Render service is the stretch alternative if a
+  laptop-independent, stable-URL deploy is wanted.
+- Pre-demo checklist addition: start relay + tunnel before the demo and set
+  the fresh URL in Vercel, or consciously leave the env var unset/commented
+  and fall back to reveal-at-end (already rehearsed, honest, zero setup).
+- Security note (accepted hackathon shortcut, **not yet implemented**,
+  flagging honestly rather than claiming otherwise): `relay/server.mjs`
+  currently trusts whatever `action_id` arrives in the Twilio `start` event's
+  customParameters without validating it against the actions table, and
+  there's no Twilio signature validation on the websocket upgrade. Low real
+  risk (the tunnel URL is an unguessable random subdomain, torn down after
+  the demo), but worth a few lines if this ever runs somewhere less
+  throwaway.
 
 ## Effort + risk, honestly
 
-Phases 0–4 ≈ a focused half-day, of which the relay (Phase 1) is most of it.
-Real risks, in order: (1) Phase 0c account limitation would kill the
-approach outright — probe it first; (2) track→speaker mapping subtleties;
-(3) demo-day dependence on ngrok/laptop — mitigated by the fail-open
-invariant meaning the worst case is exactly today's behavior. The UI already
-being done (and the fallback being the current shipped behavior) is what
-makes this worth attempting at all this late.
+Phases 0–4 took a few focused hours, most of it the relay (Phase 1) and
+diagnosing the silent-failure bug in Phase 4. Real risks, in order that they
+actually bit: (1) the silent early-return in Phase 4 wasted one whole real
+call before logging exposed it — always log every decision point in
+fire-and-forget code, not just errors; (2) demo-day dependence on the
+tunnel's session-specific URL — mitigated by the fail-open invariant meaning
+the worst case, if the tunnel isn't set up in time, is exactly today's
+reveal-at-completion behavior, not a broken demo. The UI needing zero
+changes (and the fallback being the already-shipped behavior) is what made
+this worth attempting at all this late, and why it worked.
