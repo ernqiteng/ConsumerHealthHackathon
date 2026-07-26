@@ -174,7 +174,9 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
 
       <p className="mt-4 flex items-center gap-2 text-sm text-ink-muted">
         <PhoneCall size={16} className="text-accent" />
-        {liveTranscript.length > 0 ? "Live transcript updating…" : "Waiting for the call to connect…"}
+        {liveTranscript.length > 0
+          ? "Live transcript updating…"
+          : "Kuno is on the call — the transcript will appear here once it's finished."}
       </p>
     </section>
   );

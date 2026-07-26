@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   }
 
   const [{ data: patient, error: patientError }, { data: provider, error: providerError }] = await Promise.all([
-    supabaseAdmin.from("patients").select("name").eq("id", patientId).single(),
+    supabaseAdmin.from("patients").select("name, date_of_birth").eq("id", patientId).single(),
     supabaseAdmin.from("providers").select("phone_number").eq("id", providerId).single(),
   ]);
   if (patientError || !patient) {
@@ -38,6 +38,7 @@ export async function POST(req: Request) {
 
   const brief = await draftCallBrief({
     patientName: patient.name,
+    dateOfBirth: patient.date_of_birth ?? undefined,
     medication,
     requestKind,
     urgencySignal,
