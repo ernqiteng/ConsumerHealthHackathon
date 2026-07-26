@@ -8,6 +8,12 @@ import { DefaultChatTransport, isTextUIPart, isToolUIPart, getToolName, type UIM
 import LiveCallView from "@/components/LiveCallView";
 import ReadAloudText from "@/components/ReadAloudText";
 import { checkinOpener, checkinUiStrings } from "@/lib/languages";
+import { mockCheckinScript } from "@/lib/mock/checkin-script";
+
+// Gate for the screens-2/3 mock playback path — see p2&3.md Phase 0. Never
+// set to "1" in committed env files; local-only, for building/testing the UI
+// without spending Claude/ElevenLabs calls.
+const MOCK_MODE = process.env.NEXT_PUBLIC_MOCK_SCREENS === "1";
 
 type CheckInState =
   | "notice"
@@ -91,6 +97,21 @@ export default function AttentionCard({
     messages: seededMessages,
   });
 
+  // Mock playback (Phase 0/p2&3.md) — reveals calls.md's check-in script one
+  // turn at a time instead of driving useChat, so no Claude call happens.
+  const mockScript = useMemo(() => mockCheckinScript(language), [language]);
+  const [mockTurnIndex, setMockTurnIndex] = useState(0);
+
+  useEffect(() => {
+    if (!MOCK_MODE || state !== "chat") return;
+    if (mockTurnIndex >= mockScript.length) {
+      const timeout = window.setTimeout(() => setState("access"), 900);
+      return () => window.clearTimeout(timeout);
+    }
+    const timeout = window.setTimeout(() => setMockTurnIndex((i) => i + 1), 1000);
+    return () => window.clearTimeout(timeout);
+  }, [state, mockTurnIndex, mockScript.length]);
+
   // Transition out of the chat when the engine's tools fire: classify_barrier
   // with an access barrier → offer the call; handoff_to_juno → step back.
   useEffect(() => {
@@ -115,6 +136,14 @@ export default function AttentionCard({
   }, [messages]);
 
   const placeCall = async () => {
+    // MOCK_MODE must never reach a real endpoint — this is what places an
+    // actual outbound ElevenLabs/Twilio call. A fabricated actionId is enough
+    // to drive LiveCallView's own mock branch (see components/LiveCallView.tsx).
+    if (MOCK_MODE) {
+      setActionId("mock-action-id");
+      setState("calling");
+      return;
+    }
     if (!patientId || !providerId) return;
     setPlacingCall(true);
     setCallError(null);
@@ -250,53 +279,75 @@ export default function AttentionCard({
   }
 
   if (state === "chat") {
-    const showQuickReplies = messages.length === 1 && !chatBusy;
+    const showQuickReplies = !MOCK_MODE && messages.length === 1 && !chatBusy;
+    const mockTurns = MOCK_MODE ? mockScript.slice(0, mockTurnIndex) : [];
 
     return (
       <section className="rounded-3xl bg-blue p-6 shadow-sm">
         <p className="flex items-center gap-2 text-sm font-semibold text-blue-ink">
           <MessageCircle size={16} />
           Kuno check-in
+          {MOCK_MODE && (
+            <span className="rounded-full bg-blue-strong/10 px-2 py-0.5 text-xs font-semibold text-blue-strong">
+              mock
+            </span>
+          )}
         </p>
 
         <div className="mt-4 max-w-2xl space-y-3">
-          {messages.map((message) => {
-            const text = message.parts
-              .filter(isTextUIPart)
-              .map((part) => part.text)
-              .join("");
-            if (!text.trim()) return null;
-
-            if (message.role === "user") {
-              return (
+          {MOCK_MODE
+            ? mockTurns.map((turn, index) => (
                 <div
-                  key={message.id}
-                  className="ml-auto w-fit max-w-[85%] rounded-2xl bg-blue-strong px-4 py-3 leading-7 text-white shadow-sm"
+                  key={`mock-${index}`}
+                  className={
+                    turn.speaker === "patient"
+                      ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-blue-strong px-4 py-3 leading-7 text-white shadow-sm"
+                      : "w-fit max-w-[85%] rounded-2xl bg-card p-4 leading-7 text-ink shadow-sm"
+                  }
                 >
-                  {text}
+                  <p>{turn.text}</p>
+                  {turn.caption && (
+                    <p className="mt-1 text-sm text-ink-subtle">{turn.caption}</p>
+                  )}
                 </div>
-              );
-            }
+              ))
+            : messages.map((message) => {
+                const text = message.parts
+                  .filter(isTextUIPart)
+                  .map((part) => part.text)
+                  .join("");
+                if (!text.trim()) return null;
 
-            return (
-              <div
-                key={message.id}
-                className="w-fit max-w-[85%] rounded-2xl bg-card p-4 leading-7 text-ink shadow-sm"
-              >
-                {readAloudChat ? (
-                  <ReadAloudText
-                    text={text}
-                    className="leading-7 text-ink"
-                    buttonClassName="bg-blue-soft text-blue-strong hover:bg-blue-soft/70"
-                  />
-                ) : (
-                  text
-                )}
-              </div>
-            );
-          })}
+                if (message.role === "user") {
+                  return (
+                    <div
+                      key={message.id}
+                      className="ml-auto w-fit max-w-[85%] rounded-2xl bg-blue-strong px-4 py-3 leading-7 text-white shadow-sm"
+                    >
+                      {text}
+                    </div>
+                  );
+                }
 
-          {status === "submitted" && (
+                return (
+                  <div
+                    key={message.id}
+                    className="w-fit max-w-[85%] rounded-2xl bg-card p-4 leading-7 text-ink shadow-sm"
+                  >
+                    {readAloudChat ? (
+                      <ReadAloudText
+                        text={text}
+                        className="leading-7 text-ink"
+                        buttonClassName="bg-blue-soft text-blue-strong hover:bg-blue-soft/70"
+                      />
+                    ) : (
+                      text
+                    )}
+                  </div>
+                );
+              })}
+
+          {!MOCK_MODE && status === "submitted" && (
             <div className="w-fit rounded-2xl bg-card p-4 shadow-sm">
               <div className="flex gap-1 py-1">
                 {[0, 1, 2].map((dot) => (
@@ -340,21 +391,23 @@ export default function AttentionCard({
           </div>
         )}
 
-        <form onSubmit={handleFreeTextSubmit} className="mt-4 flex gap-2">
-          <input
-            value={inputValue}
-            onChange={(event) => setInputValue(event.target.value)}
-            placeholder={ui.inputPlaceholder}
-            className="min-w-0 flex-1 rounded-full bg-card px-4 py-3 text-sm text-ink shadow-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-blue-strong"
-          />
-          <button
-            type="submit"
-            disabled={!inputValue.trim() || chatBusy}
-            className="rounded-full bg-blue-strong px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-strong-hover disabled:opacity-40"
-          >
-            {ui.send}
-          </button>
-        </form>
+        {!MOCK_MODE && (
+          <form onSubmit={handleFreeTextSubmit} className="mt-4 flex gap-2">
+            <input
+              value={inputValue}
+              onChange={(event) => setInputValue(event.target.value)}
+              placeholder={ui.inputPlaceholder}
+              className="min-w-0 flex-1 rounded-full bg-card px-4 py-3 text-sm text-ink shadow-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-blue-strong"
+            />
+            <button
+              type="submit"
+              disabled={!inputValue.trim() || chatBusy}
+              className="rounded-full bg-blue-strong px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-strong-hover disabled:opacity-40"
+            >
+              {ui.send}
+            </button>
+          </form>
+        )}
       </section>
     );
   }
