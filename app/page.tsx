@@ -12,6 +12,9 @@ type PatientContext = {
   patientId: string;
   providerId: string;
   providerName: string;
+  patientName: string;
+  conditions: string[];
+  medication: string | null;
 };
 
 function dayOffset(startStr: string, n: number) {
@@ -24,6 +27,10 @@ export default function Home() {
   const [actions, setActions] = useState<Action[]>([]);
   const [days, setDays] = useState<PacingDay[] | null>(null);
   const [patientContext, setPatientContext] = useState<PatientContext | null>(null);
+  // Yorùbá by default per current demo prep — switch via the header selector
+  // (e.g. to Chinese) any time before the demo; purely a UI/prompt choice,
+  // doesn't touch the receptionist-call path at all.
+  const [language, setLanguage] = useState("yo");
 
   // Merge a row into local state by id, newest-first. Used by both the
   // Realtime subscription and the direct call-completion callback, so
@@ -45,6 +52,9 @@ export default function Home() {
             patientId: data.patientId,
             providerId: data.providerId,
             providerName: data.providerName,
+            patientName: data.patientName,
+            conditions: data.conditions ?? [],
+            medication: data.medication ?? null,
           });
         }
       })
@@ -148,12 +158,20 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-surface px-5 py-8 text-ink sm:px-10">
       <div className="mx-auto max-w-6xl space-y-6">
-        <PatientHeader />
+        <PatientHeader
+          patientName={patientContext?.patientName}
+          conditions={patientContext?.conditions}
+          language={language}
+          onLanguageChange={setLanguage}
+        />
         <PacingStrip days={days} actions={actions} />
         <AttentionCard
+          key={language}
           patientId={patientContext?.patientId ?? null}
           providerId={patientContext?.providerId ?? null}
           providerName={patientContext?.providerName ?? "Riverside GP Practice"}
+          medication={patientContext?.medication ?? null}
+          language={language}
           onCallCompleted={handleCallCompleted}
         />
         <ConfirmationTrail actions={actions} />
