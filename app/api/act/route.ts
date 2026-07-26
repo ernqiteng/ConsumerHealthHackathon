@@ -1,5 +1,7 @@
+import { after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { draftCallBrief, runAction } from "@/lib/engine/act";
+import { startLiveTranscriptFork } from "@/lib/liveTranscriptFork";
 import type { ActionType } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -45,12 +47,20 @@ export async function POST(req: Request) {
     flareSummary,
   });
 
-  const { actionId, conversationId } = await runAction({
+  const { actionId, conversationId, callSid } = await runAction({
     patientId,
     type: type as ActionType,
     providerPhone: provider.phone_number,
     brief,
   });
+
+  // Scheduled via after() (not just fire-and-forget) so this survives past
+  // the response on Vercel, where a serverless function's execution can be
+  // frozen the moment it returns — a bare un-awaited promise would otherwise
+  // silently never finish its ~45s poll-for-answer loop in production. Purely
+  // additive and opt-in (see lib/liveTranscriptFork.ts): does nothing unless
+  // LIVE_TRANSCRIPT_WSS_URL is set, and never affects this response either way.
+  after(() => startLiveTranscriptFork({ callSid, actionId }));
 
   return Response.json({ actionId, conversationId });
 }

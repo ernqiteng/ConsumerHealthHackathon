@@ -22,7 +22,7 @@ export type TranscriptTurn = {
 export async function placeOutboundCall(opts: {
   toNumber: string; // E.164, e.g. "+447700900000"
   dynamicVariables: Record<string, string>;
-}): Promise<{ conversationId: string }> {
+}): Promise<{ conversationId: string; callSid: string | null }> {
   const res = await fetch(`${ELEVENLABS_BASE}/convai/twilio/outbound-call`, {
     method: "POST",
     headers: headers(),
@@ -47,7 +47,15 @@ export async function placeOutboundCall(opts: {
   if (!conversationId) {
     throw new Error(`No conversation id in response: ${JSON.stringify(data)}`);
   }
-  return { conversationId };
+  // ElevenLabs' docs list callSid in the schema, but this hasn't been
+  // empirically confirmed against our own account's actual response yet
+  // (live-transcript-plan.md Phase 4) — log the raw keys so that's visible
+  // the next time a real call is placed, rather than failing silently.
+  const callSid = data.callSid ?? data.call_sid ?? null;
+  if (!callSid) {
+    console.warn(`[elevenlabs] no callSid in outbound-call response. Raw keys: ${Object.keys(data).join(", ")}`);
+  }
+  return { conversationId, callSid };
 }
 
 export async function getConversation(conversationId: string): Promise<{
