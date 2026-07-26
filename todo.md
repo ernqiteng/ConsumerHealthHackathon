@@ -41,6 +41,16 @@ that came before it.
   overflow bug in `ConfirmationTrail.tsx` (screen 1) — a stray corrupted DB
   row's unbroken JSON text had nowhere to wrap; added `wrap-break-word` so
   this can't recur with any future long, space-less description.
+- **Voice-mode input ("Talk with Kuno").** A second entry bar on the notice
+  card alongside "Start check-in," routing to `/checkin?mode=voice`. New
+  `lib/useVoiceInput.ts` wraps the Web Speech API's `SpeechRecognition` for
+  speech-to-text, mic button shown above the existing typed input (which
+  stays as a fallback, not replaced) — tap to speak, interim transcript shown
+  live, final result goes through the same `sendMessage()` path as typed
+  input either way. Caught and fixed one accessibility gap during testing
+  (the mic button had no accessible name). **Not yet verified with a real
+  microphone** — headless testing confirmed the UI/routing/fallback logic,
+  but actual speech recognition needs a real browser + mic to try.
 
 ---
 
@@ -72,18 +82,18 @@ you say otherwise.
 ### 4. Screen 1 (dashboard) — not started
 `docs/ui-brief-v2.md` describes a full rebuild of screen 1 (Juno-style
 feature grid — pattern detection / energy pacing calendar / symptom tracking
-/ appointment PDFs — plus a "Talk with Kuno" voice entry bar and an
-**updated end-state**: the pacing calendar showing the new booking around the
-protected day, with a notification badge marking that something changed while
-the patient wasn't watching). `p2&3.md` explicitly scoped this out — the
-current dashboard is still the earlier `PatientHeader`/`PacingStrip`/
+/ appointment PDFs — plus an **updated end-state**: the pacing calendar
+showing the new booking around the protected day, with a notification badge
+marking that something changed while the patient wasn't watching). The
+"Talk with Kuno" entry bar itself now exists (see Done, above), but the rest
+of screen 1 is still the earlier `PatientHeader`/`PacingStrip`/
 `ConfirmationTrail` build, functional but not the brief's visual spec, and it
 has no "updated state" at all yet.
 
-### 5. Voice-mode input ("Talk with Kuno")
-Also explicitly out of scope for `p2&3.md`. The brief treats it as a mode
-flag on the same check-in component (typed vs. mic input); nothing for this
-exists yet.
+### 5. Verify voice input with a real microphone
+The UI, routing, and text-input fallback are all confirmed working; actual
+speech recognition (does it correctly transcribe Chinese/English speech and
+feed it into the chat) hasn't been tried against a real mic yet.
 
 ### 6. Accessibility floor — not fully audited
 Confirmed the accessibility panel opens correctly on all three pages, but
