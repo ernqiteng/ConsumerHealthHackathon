@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { PhoneCall, PhoneOff, RotateCcw } from "lucide-react";
 import { MOCK_CALL_SCRIPT } from "@/lib/mock/call-script";
 import TranscriptBubble from "@/components/TranscriptBubble";
+import { parseTranscriptLine, type TranscriptTurn } from "@/lib/transcript";
 
 // Same mock gate as AttentionCard.tsx — see p2&3.md Phase 0.
 const MOCK_MODE = process.env.NEXT_PUBLIC_MOCK_SCREENS === "1";
@@ -15,18 +16,6 @@ type ActionRow = {
   summary: string | null;
   live_transcript?: string;
 };
-
-type TranscriptTurn = { speaker: "kuno" | "other"; text: string; pacingHighlight?: boolean };
-
-// lib/elevenlabs.ts's formatTranscript() (and the mock script) both produce
-// "Speaker: text" lines — split on the first colon to tell Kuno's turns from
-// the other party's, so the two sides render as distinct bubbles.
-function parseTranscriptLine(line: string): TranscriptTurn {
-  const idx = line.indexOf(":");
-  if (idx === -1) return { speaker: "other", text: line };
-  const label = line.slice(0, idx).trim();
-  return { speaker: label === "Kuno" ? "kuno" : "other", text: line.slice(idx + 1).trim() };
-}
 
 type CallOutcome = "connecting" | "live" | "failed";
 
