@@ -15,6 +15,18 @@ type ActionRow = {
   live_transcript?: string;
 };
 
+type TranscriptTurn = { speaker: "kuno" | "other"; text: string };
+
+// lib/elevenlabs.ts's formatTranscript() (and the mock script) both produce
+// "Speaker: text" lines — split on the first colon to tell Kuno's turns from
+// the other party's, so the two sides render as distinct bubbles.
+function parseTranscriptLine(line: string): TranscriptTurn {
+  const idx = line.indexOf(":");
+  if (idx === -1) return { speaker: "other", text: line };
+  const label = line.slice(0, idx).trim();
+  return { speaker: label === "Kuno" ? "kuno" : "other", text: line.slice(idx + 1).trim() };
+}
+
 type CallOutcome = "connecting" | "live" | "failed";
 
 type LiveCallViewProps = {
@@ -172,11 +184,12 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
     );
   }
 
-  const displayTranscript = MOCK_MODE
-    ? MOCK_CALL_SCRIPT.slice(0, mockTurnIndex).map(
-        (turn) => `${turn.speaker === "kuno" ? "Kuno" : "Receptionist"}: ${turn.text}`,
-      )
-    : liveTranscript;
+  const displayTranscript: TranscriptTurn[] = MOCK_MODE
+    ? MOCK_CALL_SCRIPT.slice(0, mockTurnIndex).map((turn) => ({
+        speaker: turn.speaker === "kuno" ? "kuno" : "other",
+        text: turn.text,
+      }))
+    : liveTranscript.map(parseTranscriptLine);
 
   return (
     <section className="rounded-3xl bg-blue p-6 shadow-sm">
@@ -208,11 +221,21 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
       )}
 
       {displayTranscript.length > 0 && (
-        <div className="mt-5 max-h-56 space-y-3 overflow-y-auto rounded-2xl bg-card p-4 shadow-sm">
-          {displayTranscript.map((line, index) => (
-            <p key={index} className="text-sm leading-6 text-ink-muted">
-              {line}
-            </p>
+        <div className="mt-5 max-h-56 space-y-2 overflow-y-auto rounded-2xl bg-card p-4 shadow-sm">
+          {displayTranscript.map((turn, index) => (
+            <div
+              key={index}
+              className={
+                turn.speaker === "other"
+                  ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-blue-strong px-4 py-2 text-white"
+                  : "w-fit max-w-[85%] rounded-2xl bg-blue-soft px-4 py-2 text-blue-ink"
+              }
+            >
+              <p className="text-xs font-semibold opacity-70">
+                {turn.speaker === "kuno" ? "Kuno" : "Receptionist"}
+              </p>
+              <p className="text-sm leading-6">{turn.text}</p>
+            </div>
           ))}
         </div>
       )}
