@@ -2,8 +2,10 @@
 
 import { useEffect, useState, type SubmitEvent } from "react";
 import { motion } from "framer-motion";
-import { HeartHandshake, MessageCircle, PhoneCall } from "lucide-react";
+import { HeartHandshake, MessageCircle, PhoneCall, Square, Volume2 } from "lucide-react";
 import LiveCallView from "@/components/LiveCallView";
+import ReadAloudText from "@/components/ReadAloudText";
+import { useReadAloud } from "@/lib/useReadAloud";
 
 type CheckInState =
   | "notice"
@@ -32,6 +34,12 @@ export default function AttentionCard({
   const [chatPhase, setChatPhase] = useState<ChatPhase>("typing");
   const [revealedWords, setRevealedWords] = useState(0);
   const [inputValue, setInputValue] = useState("");
+  const kunoMessageReadAloud = useReadAloud(KUNO_MESSAGE);
+
+  useEffect(() => {
+    if (state !== "chat") kunoMessageReadAloud.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
 
   useEffect(() => {
     if (state !== "chat" || chatPhase !== "typing") return;
@@ -72,10 +80,12 @@ export default function AttentionCard({
             <h2 className="mt-1 text-2xl font-bold text-green-ink">
               Juno&apos;s support tools are better placed to help here.
             </h2>
-            <p className="mt-3 max-w-2xl leading-7 text-green-ink/80">
-              Kuno has not made a call or taken any action. Juno can support
-              you with this moment.
-            </p>
+            <ReadAloudText
+              text="Kuno has not made a call or taken any action. Juno can support you with this moment."
+              leadIn="Kuno has stepped back. Juno's support tools are better placed to help here."
+              className="mt-3 max-w-2xl leading-7 text-green-ink/80"
+              buttonClassName="bg-card text-green-strong hover:bg-green-soft"
+            />
           </div>
         </div>
       </section>
@@ -105,9 +115,12 @@ export default function AttentionCard({
             <h2 className="mt-1 text-2xl font-bold text-green-ink">
               Riverside GP Practice confirmed the request.
             </h2>
-            <p className="mt-3 leading-7 text-green-ink/80">
-              The repeat prescription authorisation for propranolol will be processed today.
-            </p>
+            <ReadAloudText
+              text="The repeat prescription authorisation for propranolol will be processed today."
+              leadIn="Call completed. Riverside GP Practice confirmed the request."
+              className="mt-3 leading-7 text-green-ink/80"
+              buttonClassName="bg-card text-green-strong hover:bg-green-soft"
+            />
           </div>
         </div>
       </section>
@@ -123,10 +136,12 @@ export default function AttentionCard({
         <h2 className="mt-1 text-2xl font-bold text-green-ink">
           Access barrier — the repeat prescription needs re-authorising.
         </h2>
-        <p className="mt-3 max-w-2xl leading-7 text-green-ink/80">
-          Kuno can call Riverside GP Practice and ask them to process the
-          repeat authorisation for propranolol.
-        </p>
+        <ReadAloudText
+          text="Kuno can call Riverside GP Practice and ask them to process the repeat authorisation for propranolol."
+          leadIn="Kuno understood. Access barrier — the repeat prescription needs re-authorising."
+          className="mt-3 max-w-2xl leading-7 text-green-ink/80"
+          buttonClassName="bg-card text-green-strong hover:bg-green-soft"
+        />
         <button
           onClick={() => {
             onCallScheduled();
@@ -167,12 +182,38 @@ export default function AttentionCard({
               ))}
             </div>
           ) : (
-            KUNO_WORDS.slice(0, revealedWords).join(" ")
+            KUNO_WORDS.slice(0, revealedWords).map((word, index) => (
+              <span
+                key={index}
+                className={
+                  index === kunoMessageReadAloud.activeWordIndex
+                    ? "-mx-0.5 rounded px-0.5 bg-ink/10"
+                    : undefined
+                }
+              >
+                {word}
+                {index < revealedWords - 1 ? " " : ""}
+              </span>
+            ))
           )}
         </div>
 
         {messageRevealed && (
           <>
+            {kunoMessageReadAloud.isSupported && (
+              <button
+                type="button"
+                onClick={kunoMessageReadAloud.toggle}
+                aria-pressed={kunoMessageReadAloud.isSpeaking}
+                aria-label={
+                  kunoMessageReadAloud.isSpeaking ? "Stop reading aloud" : "Read aloud"
+                }
+                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-semibold text-green-strong transition hover:bg-green-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-strong"
+              >
+                {kunoMessageReadAloud.isSpeaking ? <Square size={13} /> : <Volume2 size={14} />}
+                {kunoMessageReadAloud.isSpeaking ? "Stop" : "Listen"}
+              </button>
+            )}
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <button
                 onClick={() => setState("access")}
@@ -226,10 +267,12 @@ export default function AttentionCard({
           <h2 className="mt-1 text-2xl font-bold text-green-ink">
             A few evening doses were missed
           </h2>
-          <p className="mt-3 max-w-2xl leading-7 text-green-ink/80">
-            No judgment—Kuno can help work out what got in the way and, if you
-            want, take care of the practical next step.
-          </p>
+          <ReadAloudText
+            text="No judgment—Kuno can help work out what got in the way and, if you want, take care of the practical next step."
+            leadIn="Kuno noticed. A few evening doses were missed."
+            className="mt-3 max-w-2xl leading-7 text-green-ink/80"
+            buttonClassName="bg-card text-green-strong hover:bg-green-soft"
+          />
           <button
             onClick={() => {
               setChatPhase("typing");

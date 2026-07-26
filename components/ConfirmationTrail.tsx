@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import type { Action } from "@/lib/types";
 import { actionTypeIcon, actionTypeLabel, actionStatusLabel } from "@/lib/actionLabels";
+import ReadAloudText from "@/components/ReadAloudText";
 
 type ConfirmationTrailProps = {
   actions: Action[];
@@ -97,7 +98,12 @@ export default function ConfirmationTrail({ actions }: ConfirmationTrailProps) {
                       </div>
 
                       {description && (
-                        <p className="mt-2 leading-6 text-ink-muted">{description}</p>
+                        <ReadAloudText
+                          text={description}
+                          leadIn={`${actionTypeLabel[action.type]}. ${actionStatusLabel[action.status]}.`}
+                          className="mt-2 leading-6 text-ink-muted"
+                          buttonClassName="bg-rose-soft text-rose-strong hover:bg-rose-soft/70"
+                        />
                       )}
                       <p className="mt-3 text-sm text-ink-subtle" suppressHydrationWarning>
                         {formatActionTime(action)}
