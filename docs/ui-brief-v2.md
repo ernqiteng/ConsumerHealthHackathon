@@ -83,25 +83,22 @@ A centered `393px`-wide frame (iPhone viewport width) on a plain neutral present
 - Conversation runs in the patient's own language; a smaller English caption line sits under each bubble.
 - Ends on a clear consent beat — Kuno asks if it should call the GP practice, the patient agrees — and that final exchange is the pivot into screen 3.
 
-**Reference dialogue (Yoruba, English caption below each line):**
+**Reference dialogue (Simplified Chinese, English caption below each line) — trimmed to ~5 turns / ~30 seconds spoken:**
 
-> **Kuno:** *Se kilode ti o o mu oogun yin ni ojo meji sehin?*
+> **Kuno:** *你这两天怎么没吃药?*
 > *Why did you miss your dose the last two days?*
 
-> **Amara:** *Mo gbiyanju lati paṣẹ lori ẹrọ, sugbon o ni pe mo nilo "medication review" kan. Ko si nkankan ti o so bi mo se le se e, ati agbara mi ko to lati pe won loni.*
-> *I tried to order it online, but it said I need a "medication review." It didn't say how to sort it, and I don't have the energy to call them today.*
+> **Amara:** *网上续药说要先做"用药复查",我不知道怎么弄,也没力气打电话。*
+> *Reordering online says I need a "medication review" first — I don't know how to sort it, and I don't have the energy to call.*
 
-> **Kuno:** *Mo ye yin — kii se ẹbi yin rara. Eyi maa nsele si opolopo eniyan, ati awon ile-iwosan ko sábà maa n so bi a se le tesiwaju.*
-> *I understand — that's really not on you. This happens to a lot of people, and practices often don't explain how to move it forward.*
+> **Kuno:** *这不怪你——我现在替你打电话,办好就告诉你,好吗?*
+> *That's not on you — I'll call them for you now and let you know once it's sorted, okay?*
 
-> **Kuno:** *Se e fe ki n pe won fun yin bayii, ki n si so fun yin ni kete ti mo ba ti pari?*
-> *Would you like me to call them for you now, and let you know as soon as it's sorted?*
-
-> **Amara:** *Ẹ jọ̀ọ́, ẹ ṣe é.*
+> **Amara:** *好,麻烦你了。*
 > *Please, go ahead.*
 
-> **Kuno:** *O daa — mo n pe won bayii.*
-> *Okay — calling them now.*
+> **Kuno:** *好,我现在就打。*
+> *Okay — calling now.*
 
 ### Screen 3 — The call log (Kuno ↔ receptionist)
 

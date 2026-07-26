@@ -448,7 +448,7 @@ function CheckinPage() {
                   {kunoSpeech.isSpeaking
                     ? "Kuno is speaking…"
                     : voiceInput.isListening
-                      ? "Listening…"
+                      ? "Listening… tap again when you're done"
                       : "Tap to speak"}
                 </p>
                 {voiceInput.interimText && (
