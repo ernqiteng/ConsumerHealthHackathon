@@ -11,13 +11,7 @@ import { DefaultChatTransport, isTextUIPart, isToolUIPart, getToolName, type UIM
 import ReadAloudText from "@/components/ReadAloudText";
 import TranscriptBubble from "@/components/TranscriptBubble";
 import { checkinOpener, checkinUiStrings } from "@/lib/languages";
-import { mockCheckinScript } from "@/lib/mock/checkin-script";
 import { useVoiceInput } from "@/lib/useVoiceInput";
-
-// Gate for the screens-2/3 mock playback path — see p2&3.md Phase 0. Never
-// set to "1" in committed env files; local-only, for building/testing the UI
-// without spending Claude/ElevenLabs calls.
-const MOCK_MODE = process.env.NEXT_PUBLIC_MOCK_SCREENS === "1";
 
 type PatientContext = {
   patientId: string;
@@ -100,21 +94,6 @@ function CheckinPage() {
     messages: seededMessages,
   });
 
-  // Mock playback (Phase 0/p2&3.md) — reveals calls.md's check-in script one
-  // turn at a time instead of driving useChat, so no Claude call happens.
-  const mockScript = useMemo(() => mockCheckinScript(language), [language]);
-  const [mockTurnIndex, setMockTurnIndex] = useState(0);
-
-  useEffect(() => {
-    if (!MOCK_MODE || state !== "chat") return;
-    if (mockTurnIndex >= mockScript.length) {
-      const timeout = window.setTimeout(() => setState("access"), 900);
-      return () => window.clearTimeout(timeout);
-    }
-    const timeout = window.setTimeout(() => setMockTurnIndex((i) => i + 1), 1000);
-    return () => window.clearTimeout(timeout);
-  }, [state, mockTurnIndex, mockScript.length]);
-
   // Transition out of the chat when the engine's tools fire: classify_barrier
   // with an access barrier → offer the call; handoff_to_juno → step back.
   useEffect(() => {
@@ -139,12 +118,6 @@ function CheckinPage() {
   }, [messages]);
 
   const placeCall = async () => {
-    // MOCK_MODE must never reach a real endpoint — this is what places an
-    // actual outbound ElevenLabs/Twilio call.
-    if (MOCK_MODE) {
-      router.push(`/call/mock-action-id?provider=${encodeURIComponent(patient?.providerName ?? "Riverside GP Practice")}&medication=${encodeURIComponent(medicationLabel)}`);
-      return;
-    }
     if (!patient?.patientId || !patient?.providerId) return;
     setPlacingCall(true);
     setCallError(null);
@@ -190,7 +163,7 @@ function CheckinPage() {
       voiceInput.stop();
       return;
     }
-    if (MOCK_MODE || chatBusy) return;
+    if (chatBusy) return;
     voiceInput.start((text) => sendMessage({ text }));
   };
 
@@ -241,7 +214,7 @@ function CheckinPage() {
           <div className="mt-5 flex flex-wrap gap-3">
             <button
               onClick={placeCall}
-              disabled={(!MOCK_MODE && (!patient?.patientId || !patient?.providerId)) || placingCall}
+              disabled={!patient?.patientId || !patient?.providerId || placingCall}
               className="rounded-full bg-green-strong px-6 py-3 font-semibold text-white transition hover:bg-green-strong-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               {placingCall ? "Placing call…" : "Yes, make the call"}
@@ -260,29 +233,22 @@ function CheckinPage() {
   }
 
   // state === "chat"
-  const showQuickReplies = !MOCK_MODE && messages.length === 1 && !chatBusy;
-  const mockTurns = MOCK_MODE ? mockScript.slice(0, mockTurnIndex) : [];
+  const showQuickReplies = messages.length === 1 && !chatBusy;
 
-  // Normalizes mock and live messages into one shape so both render through
-  // the same side-by-side bubble mechanic (docs/ui-brief-v2.md's "signature
-  // element") — Kuno always left, the other party always right. No English
-  // caption: the UI stays purely in the patient's chosen language.
-  const displayTurns: { key: string; isKuno: boolean; text: string }[] = MOCK_MODE
-    ? mockTurns.map((turn, index) => ({
-        key: `mock-${index}`,
-        isKuno: turn.speaker === "kuno",
-        text: turn.text,
-      }))
-    : messages
-        .map((message) => ({
-          key: message.id,
-          isKuno: message.role !== "user",
-          text: message.parts
-            .filter(isTextUIPart)
-            .map((part) => part.text)
-            .join(""),
-        }))
-        .filter((turn) => turn.text.trim().length > 0);
+  // Normalizes messages into the shape both sides of the side-by-side bubble
+  // mechanic (docs/ui-brief-v2.md's "signature element") render through —
+  // Kuno always left, the patient always right. No English caption: the UI
+  // stays purely in the patient's chosen language.
+  const displayTurns = messages
+    .map((message) => ({
+      key: message.id,
+      isKuno: message.role !== "user",
+      text: message.parts
+        .filter(isTextUIPart)
+        .map((part) => part.text)
+        .join(""),
+    }))
+    .filter((turn) => turn.text.trim().length > 0);
 
   return (
     <main className="min-h-screen bg-kuno-surface px-5 py-8 sm:px-10">
@@ -298,11 +264,6 @@ function CheckinPage() {
           />
           <p className="flex items-center gap-2 text-sm font-semibold text-kuno-accent-deep">
             Kuno check-in
-            {MOCK_MODE && (
-              <span className="rounded-full bg-kuno-accent/10 px-2 py-0.5 text-xs font-semibold text-kuno-accent-deep">
-                mock
-              </span>
-            )}
           </p>
         </div>
 
@@ -321,7 +282,7 @@ function CheckinPage() {
             </TranscriptBubble>
           ))}
 
-          {!MOCK_MODE && status === "submitted" && (
+          {status === "submitted" && (
             <div className="flex justify-start">
               <div className="w-fit rounded-2xl bg-card p-4 shadow-sm">
                 <div className="flex gap-1 py-1">
@@ -367,7 +328,7 @@ function CheckinPage() {
           </div>
         )}
 
-        {voiceMode && !MOCK_MODE && (
+        {voiceMode && (
           <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl bg-card p-4 shadow-sm">
             {voiceInput.isSupported ? (
               <>
@@ -403,23 +364,21 @@ function CheckinPage() {
           </div>
         )}
 
-        {!MOCK_MODE && (
-          <form onSubmit={handleFreeTextSubmit} className="mt-4 flex gap-2">
-            <input
-              value={inputValue}
-              onChange={(event) => setInputValue(event.target.value)}
-              placeholder={ui.inputPlaceholder}
-              className="min-w-0 flex-1 rounded-full bg-card px-4 py-3 text-sm text-ink shadow-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-kuno-accent"
-            />
-            <button
-              type="submit"
-              disabled={!inputValue.trim() || chatBusy}
-              className="rounded-full bg-kuno-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-kuno-accent-deep disabled:opacity-40"
-            >
-              {ui.send}
-            </button>
-          </form>
-        )}
+        <form onSubmit={handleFreeTextSubmit} className="mt-4 flex gap-2">
+          <input
+            value={inputValue}
+            onChange={(event) => setInputValue(event.target.value)}
+            placeholder={ui.inputPlaceholder}
+            className="min-w-0 flex-1 rounded-full bg-card px-4 py-3 text-sm text-ink shadow-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-kuno-accent"
+          />
+          <button
+            type="submit"
+            disabled={!inputValue.trim() || chatBusy}
+            className="rounded-full bg-kuno-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-kuno-accent-deep disabled:opacity-40"
+          >
+            {ui.send}
+          </button>
+        </form>
       </div>
     </main>
   );

@@ -72,30 +72,24 @@ that came before it.
 
 ## What's actually left
 
-### 1. Fix the ElevenLabs phone number, then do one real call
-`ELEVENLABS_PHONE_NUMBER_ID` in `.env.local` no longer resolves — placing a
-real call now fails with a 404 (`document_not_found`) before Twilio is ever
-reached. Nothing rings, no charge, but it means **no real call can be placed
-until this is fixed**. See `docs/elevenlabs.md` for the existing contingency
-(registering a fresh number, or switching the whole account). Once fixed, do
-one real receptionist call end-to-end to verify Phase 6's completed-
-transcript view against genuine ElevenLabs data (only mock-verified so far).
+### 1. ~~Fix the ElevenLabs phone number~~ — done; real-call verification pending your own test
+ElevenLabs is confirmed working again. Per direct instruction, the mock path
+is now deleted entirely — `lib/mock/`, `NEXT_PUBLIC_MOCK_SCREENS`, and every
+`MOCK_MODE` branch in `app/checkin/page.tsx` / `components/LiveCallView.tsx` /
+`app/call/[actionId]/page.tsx` are gone. Both screens now always hit real
+Claude/ElevenLabs — build and lint pass clean, no stale references left in
+any code file (only historical mentions remain in `p2&3.md`/`docs/*`, which
+is expected — those are planning-doc records, not live code). **Not yet
+verified with a real end-to-end call** — you're testing this yourself after
+redeploying, per your own request, so Phase 6's completed-transcript view
+against genuine ElevenLabs data is still unconfirmed until your feedback.
 
-### 2. Delete the mock path once #1 passes
-`lib/mock/checkin-script.ts`, `lib/mock/call-script.ts`,
-`NEXT_PUBLIC_MOCK_SCREENS`, and the `MOCK_MODE` branches in
-`app/checkin/page.tsx` / `components/LiveCallView.tsx` /
-`app/call/[actionId]/page.tsx` were deliberately kept in place *specifically*
-because #1 was blocking real verification. Remove them once a real call
-confirms the new design — don't ship demo day with a dead mock branch in
-the code.
-
-### 3. Merge `ayo` → `main` and redeploy
+### 2. Merge `ayo` → `main` and redeploy
 Still outstanding from before this UI work started, and now even more true —
 `main` currently runs the pre-screens-2/3 (and pre-screen-1-rebuild) build.
 `main` stays untouched until you say otherwise.
 
-### 4. Screen 1 follow-ups
+### 3. Screen 1 follow-ups
 Mostly done now (see Done, above). Two things noticed, not addressed:
 - **No language switcher.** The old `PatientHeader`'s dropdown (switch to
   English/Yoruba) has no replacement — `language` is hardcoded to `"zh"` with
@@ -110,32 +104,33 @@ Mostly done now (see Done, above). Two things noticed, not addressed:
   there's no way to re-open a *past* call's full transcript from the
   dashboard once you've navigated away from it.
 
-### 5. Verify voice input with a real microphone
+### 4. Verify voice input with a real microphone
 The UI, routing, and text-input fallback are all confirmed working; actual
 speech recognition (does it correctly transcribe Chinese/English speech and
 feed it into the chat) hasn't been tried against a real mic yet.
 
-### 6. Accessibility floor — not fully audited
+### 5. Accessibility floor — not fully audited
 Confirmed the accessibility panel opens correctly on all three pages, but
 haven't specifically checked: visible focus states on the new bubbles/
 buttons, or contrast of `--kuno-accent` against `--kuno-surface` and white
 (the brief calls both out explicitly).
 
-### 7. Rehearsal recording
-Once #1–#3 are done, do a deliberate, timed dry run of the full script (both
+### 6. Rehearsal recording
+Once #1–#2 are done, do a deliberate, timed dry run of the full script (both
 languages) and record the cleanest take as the demo backup clip, per
 `docs/mvp.md` Phase 6 — still not done.
 
-### 8. Two small backend anomalies noticed, not fixed (out of scope — receptionist-call logic)
-- When `placeOutboundCall` throws (as it did during #1's failed attempt), the
-  action row is left at `status: "calling"` with `conversation_id: null`
-  instead of being marked `"failed"`.
-- The same failed attempt's `call_brief` came back from Claude with garbled,
-  XML-tag-like content in the `boundaries` field — possibly a one-off model
-  glitch, but only ever observed this once, so it's worth a second look if it
+### 7. Two small backend anomalies noticed, not fixed (out of scope — receptionist-call logic)
+- When `placeOutboundCall` throws, the action row is left at
+  `status: "calling"` with `conversation_id: null` instead of being marked
+  `"failed"` — observed once, during the earlier ElevenLabs phone-number
+  issue, may or may not still reproduce now that it's fixed.
+- That same failed attempt's `call_brief` came back from Claude with
+  garbled, XML-tag-like content in the `boundaries` field — possibly a
+  one-off model glitch, only ever observed once, worth a second look if it
   recurs rather than assumed-fixed.
 
-### 9. Demo-day housekeeping (nothing blocks on these)
+### 8. Demo-day housekeeping (nothing blocks on these)
 - Reseed before the demo (`npm run reseed`) so the trail is clean.
 - Confirm which language to actually demo with — Chinese is the current
   default; Yoruba is still selectable but not TTS-supported.
