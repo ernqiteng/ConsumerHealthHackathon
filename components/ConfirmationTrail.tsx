@@ -101,7 +101,7 @@ export default function ConfirmationTrail({ actions }: ConfirmationTrailProps) {
                         <ReadAloudText
                           text={description}
                           leadIn={`${actionTypeLabel[action.type]}. ${actionStatusLabel[action.status]}.`}
-                          className="mt-2 leading-6 text-ink-muted"
+                          className="mt-2 wrap-break-word leading-6 text-ink-muted"
                           buttonClassName="bg-rose-soft text-rose-strong hover:bg-rose-soft/70"
                         />
                       )}
@@ -127,7 +127,9 @@ export default function ConfirmationTrail({ actions }: ConfirmationTrailProps) {
                       {isOpen && transcriptLines && (
                         <div className="mt-3 space-y-3 rounded-xl bg-rose-soft/40 p-4 text-sm leading-6 text-ink-muted">
                           {transcriptLines.map((line, index) => (
-                            <p key={index}>{line}</p>
+                            <p key={index} className="wrap-break-word">
+                              {line}
+                            </p>
                           ))}
                         </div>
                       )}
