@@ -22,7 +22,7 @@ export type TranscriptTurn = {
 export async function placeOutboundCall(opts: {
   toNumber: string; // E.164, e.g. "+447700900000"
   dynamicVariables: Record<string, string>;
-}): Promise<{ conversationId: string }> {
+}): Promise<{ conversationId: string; callSid: string | null }> {
   const res = await fetch(`${ELEVENLABS_BASE}/convai/twilio/outbound-call`, {
     method: "POST",
     headers: headers(),
@@ -47,7 +47,11 @@ export async function placeOutboundCall(opts: {
   if (!conversationId) {
     throw new Error(`No conversation id in response: ${JSON.stringify(data)}`);
   }
-  return { conversationId };
+  // Confirmed present in the response (live-transcript-plan.md Phase 0a) —
+  // used only to attach the optional live-transcript media-stream fork
+  // (lib/liveTranscriptFork.ts). Never required for the call itself.
+  const callSid = data.callSid ?? data.call_sid ?? null;
+  return { conversationId, callSid };
 }
 
 export async function getConversation(conversationId: string): Promise<{
