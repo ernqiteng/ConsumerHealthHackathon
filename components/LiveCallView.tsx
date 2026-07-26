@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PhoneCall, PhoneOff, RotateCcw } from "lucide-react";
 import { MOCK_CALL_SCRIPT } from "@/lib/mock/call-script";
+import TranscriptBubble from "@/components/TranscriptBubble";
 
 // Same mock gate as AttentionCard.tsx — see p2&3.md Phase 0.
 const MOCK_MODE = process.env.NEXT_PUBLIC_MOCK_SCREENS === "1";
@@ -15,7 +16,7 @@ type ActionRow = {
   live_transcript?: string;
 };
 
-type TranscriptTurn = { speaker: "kuno" | "other"; text: string };
+type TranscriptTurn = { speaker: "kuno" | "other"; text: string; pacingHighlight?: boolean };
 
 // lib/elevenlabs.ts's formatTranscript() (and the mock script) both produce
 // "Speaker: text" lines — split on the first colon to tell Kuno's turns from
@@ -174,12 +175,12 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
 
   if (outcome === "connecting") {
     return (
-      <section className="rounded-3xl bg-blue p-6 shadow-sm">
-        <p className="flex items-center gap-2 text-sm font-semibold text-blue-ink">
-          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-blue-strong" />
+      <section className="rounded-3xl bg-kuno-surface p-6 shadow-sm">
+        <p className="flex items-center gap-2 text-sm font-semibold text-kuno-accent-deep">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-kuno-accent" />
           Connecting to {providerName}…
         </p>
-        <h2 className="mt-1 text-2xl font-bold text-blue-ink">Kuno is dialling in.</h2>
+        <h2 className="mt-1 text-2xl font-bold text-kuno-accent-deep">Kuno is dialling in.</h2>
       </section>
     );
   }
@@ -188,32 +189,33 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
     ? MOCK_CALL_SCRIPT.slice(0, mockTurnIndex).map((turn) => ({
         speaker: turn.speaker === "kuno" ? "kuno" : "other",
         text: turn.text,
+        pacingHighlight: turn.pacingHighlight,
       }))
     : liveTranscript.map(parseTranscriptLine);
 
   return (
-    <section className="rounded-3xl bg-blue p-6 shadow-sm">
+    <section className="rounded-3xl bg-kuno-surface p-6 shadow-sm">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="flex items-center gap-2 text-sm font-semibold text-blue-ink">
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-blue-strong" />
-            On call with {providerName}
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-kuno-accent-deep/70">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-rose-strong" />
+            Live &middot; Recording
             {MOCK_MODE && (
-              <span className="rounded-full bg-blue-strong/10 px-2 py-0.5 text-xs font-semibold text-blue-strong">
+              <span className="rounded-full bg-kuno-accent/10 px-2 py-0.5 text-xs font-semibold normal-case text-kuno-accent-deep">
                 mock
               </span>
             )}
           </p>
-          <h2 className="mt-1 text-2xl font-bold text-blue-ink">Kuno is handling this.</h2>
+          <h2 className="mt-1 text-2xl font-bold text-kuno-accent-deep">Calling {providerName}</h2>
         </div>
-        <div className="rounded-full bg-card px-4 py-2 font-mono text-sm text-blue-strong shadow-sm">
+        <div className="rounded-full bg-card px-4 py-2 font-mono text-sm text-kuno-accent-deep shadow-sm">
           {minutes}:{remainingSeconds}
         </div>
       </div>
 
       {brief?.request && (
         <details className="mt-5 rounded-2xl bg-card p-4 shadow-sm">
-          <summary className="cursor-pointer font-semibold text-blue-strong">
+          <summary className="cursor-pointer font-semibold text-kuno-accent-deep">
             What Kuno is going to say
           </summary>
           <p className="mt-3 leading-6 text-ink-muted">{brief.request}</p>
@@ -223,25 +225,24 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
       {displayTranscript.length > 0 && (
         <div className="mt-5 max-h-56 space-y-2 overflow-y-auto rounded-2xl bg-card p-4 shadow-sm">
           {displayTranscript.map((turn, index) => (
-            <div
+            <TranscriptBubble
               key={index}
-              className={
-                turn.speaker === "other"
-                  ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-blue-strong px-4 py-2 text-white"
-                  : "w-fit max-w-[85%] rounded-2xl bg-blue-soft px-4 py-2 text-blue-ink"
-              }
+              side={turn.speaker === "kuno" ? "left" : "right"}
+              label={turn.speaker === "kuno" ? "Kuno" : "Receptionist"}
             >
-              <p className="text-xs font-semibold opacity-70">
-                {turn.speaker === "kuno" ? "Kuno" : "Receptionist"}
-              </p>
               <p className="text-sm leading-6">{turn.text}</p>
-            </div>
+              {turn.pacingHighlight && (
+                <span className="mt-2 inline-flex w-fit items-center gap-1 rounded-full bg-kuno-accent-deep/10 px-2 py-0.5 text-xs font-semibold text-kuno-accent-deep">
+                  📅 Checked against protected rest day
+                </span>
+              )}
+            </TranscriptBubble>
           ))}
         </div>
       )}
 
-      <p className="mt-4 flex items-center gap-2 text-sm text-blue-ink/80">
-        <PhoneCall size={16} className="text-blue-strong" />
+      <p className="mt-4 flex items-center gap-2 text-sm text-kuno-accent-deep/80">
+        <PhoneCall size={16} className="text-kuno-accent" />
         {displayTranscript.length > 0
           ? "Live transcript updating…"
           : "Kuno is on the call — the transcript will appear here once it's finished."}
