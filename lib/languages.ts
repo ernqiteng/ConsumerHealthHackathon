@@ -1,6 +1,5 @@
 export const CHECKIN_LANGUAGES = [
   { code: "en", label: "English" },
-  { code: "yo", label: "Yorùbá" },
   { code: "zh", label: "中文" },
 ] as const;
 
@@ -16,7 +15,6 @@ export function languageLabel(code: string): string | null {
 // their chosen language.
 const CHECKIN_OPENERS: Record<string, string> = {
   en: "I noticed a few missed evening doses recently — no judgment. What got in the way?",
-  yo: "Mo ṣàkíyèsí pé o ti ṣáìmu oògùn àṣálẹ́ rẹ ní àwọn ọjọ́ tó ṣẹ̀ṣẹ̀ kọjá — kò sí ẹ̀bi kankan. Kí ni ó ṣẹlẹ̀?",
   zh: "我注意到你最近有几次晚上忘记吃药——没有责怪的意思。发生了什么呢?",
 };
 
@@ -43,15 +41,6 @@ const CHECKIN_UI: Record<string, CheckinUiStrings> = {
     ],
     inputPlaceholder: "Or type what happened…",
     send: "Send",
-  },
-  yo: {
-    quickReplies: [
-      "N kò rí oògùn mi gbà",
-      "Ìlànà ojoojúmọ́ mi ti dàrú",
-      "Ara mi ò yá rárá",
-    ],
-    inputPlaceholder: "Tàbí ẹ kọ ohun tó ṣẹlẹ̀…",
-    send: "Fi ránṣẹ́",
   },
   zh: {
     quickReplies: ["我没能拿到处方", "我的日常安排被打乱了", "我感到很不知所措"],

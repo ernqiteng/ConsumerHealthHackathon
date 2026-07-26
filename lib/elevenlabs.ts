@@ -92,6 +92,30 @@ export async function waitForCompletion(
   throw new Error(`Call ${conversationId} did not finish within ${timeoutMs}ms`);
 }
 
+// Used by /api/tts for Kuno's spoken replies in "Talk with Kuno" voice mode —
+// eleven_multilingual_v2 is the only model that reads Chinese naturally (the
+// browser SpeechSynthesis fallback it replaces couldn't). Voice defaults to
+// ElevenLabs' stock "Rachel" voice; override with ELEVENLABS_VOICE_ID once a
+// Kuno-specific voice is picked.
+export async function textToSpeech(text: string): Promise<ArrayBuffer> {
+  const voiceId = process.env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM";
+  const res = await fetch(`${ELEVENLABS_BASE}/text-to-speech/${voiceId}`, {
+    method: "POST",
+    headers: { ...headers(), Accept: "audio/mpeg" },
+    body: JSON.stringify({
+      text,
+      model_id: "eleven_multilingual_v2",
+      voice_settings: { stability: 0.5, similarity_boost: 0.75 },
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`ElevenLabs text-to-speech failed (${res.status}): ${await res.text()}`);
+  }
+
+  return res.arrayBuffer();
+}
+
 export function formatTranscript(turns: TranscriptTurn[]): string {
   // Real calls include tool-call-only turns (e.g. checking pacing) with
   // message: null — found via a live call using check_pacing_window. Skip
