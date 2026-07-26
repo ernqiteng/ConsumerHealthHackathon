@@ -1,0 +1,15 @@
+{
+  "name": "kuno-live-transcript-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone relay: forks a Twilio Media Stream for an in-progress call, transcribes each track live via Deepgram, and appends the result to actions.live_transcript. See ../live-transcript-plan.md. Not part of the Next.js build/deploy.",
+  "scripts": {
+    "start": "node --env-file=../.env.local server.mjs",
+    "replay-fixture": "node --env-file=../.env.local replay-fixture.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.110.8",
+    "ws": "^8.18.0"
+  }
+}
