@@ -285,16 +285,15 @@ export default function AttentionCard({
 
     // Normalizes mock and live messages into one shape so both render through
     // the same side-by-side bubble mechanic (docs/ui-brief-v2.md's "signature
-    // element") — Kuno always left, the other party always right.
-    const displayTurns: { key: string; isKuno: boolean; text: string; caption?: string }[] =
-      MOCK_MODE
-        ? mockTurns.map((turn, index) => ({
-            key: `mock-${index}`,
-            isKuno: turn.speaker === "kuno",
-            text: turn.text,
-            caption: turn.caption,
-          }))
-        : messages
+    // element") — Kuno always left, the other party always right. No English
+    // caption: the UI stays purely in the patient's chosen language.
+    const displayTurns: { key: string; isKuno: boolean; text: string }[] = MOCK_MODE
+      ? mockTurns.map((turn, index) => ({
+          key: `mock-${index}`,
+          isKuno: turn.speaker === "kuno",
+          text: turn.text,
+        }))
+      : messages
             .map((message) => ({
               key: message.id,
               isKuno: message.role !== "user",
@@ -344,11 +343,6 @@ export default function AttentionCard({
                   />
                 ) : (
                   <p>{turn.text}</p>
-                )}
-                {turn.caption && (
-                  <p className={`mt-1 text-sm ${turn.isKuno ? "text-ink-subtle" : "text-white/80"}`}>
-                    {turn.caption}
-                  </p>
                 )}
               </div>
             </div>
