@@ -8,6 +8,7 @@ type ActionRow = {
   call_brief: string | null;
   confirmation_transcript: string | null;
   summary: string | null;
+  live_transcript?: string;
 };
 
 type CallOutcome = "connecting" | "live" | "failed";
@@ -23,6 +24,7 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
   const [outcome, setOutcome] = useState<CallOutcome>("connecting");
   const [seconds, setSeconds] = useState(0);
   const [brief, setBrief] = useState<Record<string, string> | null>(null);
+  const [liveTranscript, setLiveTranscript] = useState<string[]>([]);
   const completedRef = useRef(false);
 
   useEffect(() => {
@@ -61,6 +63,10 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
         } catch {
           // call_brief wasn't valid JSON — leave the details panel empty rather than crash the poll.
         }
+      }
+
+      if (data.live_transcript) {
+        setLiveTranscript(data.live_transcript.split("\n").filter(Boolean));
       }
 
       if (data.status === "completed" && !completedRef.current) {
@@ -156,9 +162,19 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
         </details>
       )}
 
+      {liveTranscript.length > 0 && (
+        <div className="mt-5 max-h-56 space-y-3 overflow-y-auto rounded-xl border border-accent-border bg-white p-4">
+          {liveTranscript.map((line, index) => (
+            <p key={index} className="text-sm leading-6 text-ink-muted">
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
+
       <p className="mt-4 flex items-center gap-2 text-sm text-ink-muted">
         <PhoneCall size={16} className="text-accent" />
-        Waiting for the call to finish…
+        {liveTranscript.length > 0 ? "Live transcript updating…" : "Waiting for the call to connect…"}
       </p>
     </section>
   );

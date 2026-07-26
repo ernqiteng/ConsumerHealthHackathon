@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { getConversation } from "@/lib/elevenlabs";
+import { getConversation, formatTranscript } from "@/lib/elevenlabs";
 import { confirmAction } from "@/lib/engine/confirm";
 
 export const runtime = "nodejs";
@@ -7,14 +7,12 @@ export const runtime = "nodejs";
 const SELECT_FIELDS = "status, call_brief, confirmation_transcript, summary, conversation_id";
 
 // Polled by LiveCallView while a call is in flight, so the UI reflects the
-// real action row instead of a canned transcript on a timer.
-//
-// The post-call webhook (/api/elevenlabs/webhook) isn't registered yet (it
-// needs a deployed URL) so nothing else flips "calling" -> "completed". Per
-// the webhook route's own comment, polling ElevenLabs directly is the
-// primary, already-verified path anyway — so this route does that itself: on
-// each poll, if the action is still "calling", check ElevenLabs directly and
-// run confirmAction() once the call has actually finished there.
+// real action row instead of a canned transcript on a timer. Polling
+// ElevenLabs directly here is the primary completion path (proven in Step 5);
+// the post-call webhook on the deployed app is a latency optimization on top.
+// While the call is still in progress, the response also carries
+// live_transcript — ElevenLabs' partial transcript so far — so the UI can
+// stream the conversation as it happens instead of a blank waiting panel.
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
@@ -29,8 +27,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const conversation = await getConversation(data.conversation_id);
   if (conversation.status !== "done" && conversation.status !== "failed") {
-    // Still ringing / in progress on ElevenLabs' side — nothing to update yet.
-    return Response.json(data);
+    // Still ringing / in progress on ElevenLabs' side — pass along whatever
+    // partial transcript exists so far (empty array while still ringing).
+    return Response.json({
+      ...data,
+      live_transcript: formatTranscript(conversation.transcript ?? []),
+    });
   }
 
   await confirmAction(id, data.conversation_id);
