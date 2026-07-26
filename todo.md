@@ -1,64 +1,136 @@
-# Kuno — full project audit: what's left
+# Kuno — what's left
 
-Full repo scan against `description.md`'s explicit success criteria and `implementation.md`'s phases, not just an incremental diff. Every claim below was checked against the live system just now (Supabase, the deployed cron job, the real ElevenLabs agent, and the actual component code) — nothing here is assumed from memory.
-
----
-
-## Scorecard against `description.md`'s own success criteria
-
-### Flow 1 (flagship) — 4 of 5 done
-- [x] **Missed-dose pattern triggers a check-in automatically, no manual trigger** — confirmed live: `cron.job` shows `notice-scan-every-minute`, active, running every 60 seconds, ~200+ consecutive successful runs at this point. Idempotent — hasn't created a duplicate action despite running continuously for hours.
-- [x] **Check-in branches on the access/cost barrier path end-to-end** — verified repeatedly against real Claude calls, converges correctly within 1–2 turns.
-- [x] **Real outbound call placed via ElevenLabs/Twilio, completes** — confirmed with a genuine call: full lifecycle (`initiated → in-progress → processing → done`), real transcript, agent speaking with its actual configured persona (Claude-sonnet-5, not a generic default).
-- [x] **Action checked against `pacing_schedule`, visibly reschedules around a protected day** — verified against both synthetic and the real seeded Maya Chen data (today open, tomorrow + day 3 protected).
-- [ ] **Confirmation trail entry appears in the UI, live, with the real transcript** — **not done.** The confirmation trail component exists and looks right (`ConfirmationTrail.tsx`), but the whole dashboard (`app/page.tsx`) is wired to `lib/mockApi.ts` — a fully client-side, hardcoded simulation. Checked directly: zero `fetch()` calls, zero Supabase reads, zero references to `/api/checkin` anywhere in `app/page.tsx` or any component. The "call" in `LiveCallView.tsx` is a hardcoded 5-line canned transcript on a `setTimeout`, not a real call. This is the one remaining gap for Flow 1.
-
-### Flow 2 (stretch) — engine done, same UI gap
-- [x] **Same engine, not a rebuilt pipeline** — proven by construction: the Flow 2 test script imports the exact same `draftCallBrief`/`assertLogisticsOnly`/`summarizeAndConfirm` functions Flow 1 uses, and adding Flow 2 touched zero files under `lib/engine/`.
-- [x] **Urgency signal relayed comes from the mocked `flares` data, not a fresh Claude judgment** — verified: `urgency_wording` traces back to `flare.urgency_signal` verbatim, and a guardrail (`assertUrgencyFromJuno`) throws if it doesn't match.
-- [ ] **Same confirmation trail behavior as Flow 1** — same gap as above; the engine produces it correctly, the UI doesn't show it yet.
-
-### Guardrails — both done
-- [x] **At least one test case where check-in hands back to Juno rather than resolving it** — 5-case red-team script, all emotionally/safety-relevant inputs correctly trigger immediate handoff with no attempt to help.
-- [x] **No code path outputs a clinical recommendation** — verified via the red-team script (zero clinical-content leaks across all 5 adversarial inputs) plus a code-level regex guard (`containsClinicalContent`) as a second layer.
+Written after finishing `p2&3.md` (screens 2 & 3 rebuild) on `ayo`, all 7 phases
+done and committed. See `p2&3.md` for the full phase-by-phase record and
+`docs/todo-2026-07-26.md` for the backend work (Phases 1–5 of `docs/mvp.md`)
+that came before it.
 
 ---
 
-## What's actually missing — in priority order
+## Done
 
-### 1. There is no API route to trigger the real "act" step
-Checked directly: `runAction`/`draftCallBrief` (in `lib/engine/act.ts`) are never called from any HTTP route. The only routes that exist are `/api/checkin`, `/api/pacing-window`, and `/api/elevenlabs/webhook` — nothing wraps the actual "patient consented, place the call" step. This needs a new route (e.g. `/api/act`) before the dashboard's "Yes, make the call" button can do anything real. This is a backend gap, not a frontend one — whoever picks this up needs `lib/engine/act.ts`.
-
-### 2. The dashboard is a complete, polished simulation — zero backend wiring
-Everything in `app/page.tsx` and its components (`AttentionCard`, `LiveCallView`, `ConfirmationTrail`, `PacingStrip`, `PatientHeader`) runs on `lib/mockApi.ts` and `lib/mocks.ts`. The check-in "conversation" is one hardcoded message with 3 pre-written buttons — not a real streaming exchange with `/api/checkin`. The "call" is a 5-line canned transcript on a timer. This is good, demo-ready-looking UI work, but connecting it to real data/routes is the single biggest remaining task:
-- Initial load: read real patient/pacing/actions data from Supabase (server component or client fetch), not `lib/mocks.ts`.
-- Live updates: Supabase Realtime subscription on `actions`, not local `useState`.
-- Check-in: point `AttentionCard`'s chat at `/api/checkin` (already built, streams via `useChat`-compatible `toUIMessageStreamResponse()`) instead of the canned message.
-- Calling: point the "Yes, make the call" button at the new `/api/act` route (see #1) instead of `schedulePrescriptionCall()`.
-
-### 3. ~~Deploy to Vercel~~ — done
-Live at `https://kuno-two.vercel.app`. Verified for real: homepage returns real content, and `/api/pacing-window` returns real Supabase data — env vars are correctly set on Vercel. **Still needed on your end:** attach the `check_pacing_window` tool to the live agent using this real URL (it wasn't attached before because there was no public URL to point it at), and add `ELEVENLABS_WEBHOOK_SECRET` to Vercel's project env vars (see #4 below — the value exists now, it just needs to be pasted into the Vercel dashboard).
-
-### 4. ~~Register the post-call webhook + find the real signing secret~~ — done
-Registered via `POST /v1/workspace/webhooks`, linked to the agent via `PATCH /v1/convai/settings`, and confirmed live (`post_call_webhook_id` is no longer `null`). Real secret obtained: `wsec_1f3f4a682a4a3e718e4ac646128770534675dfeedf6f7c4b878ed27e90c518aa` — added to `.env.local`. The signature-verification code's scheme (guessed at build time) was checked against a reference implementation and is confirmed correct; hardened to accept multiple `v0=` values in one header. **Your action:** add `ELEVENLABS_WEBHOOK_SECRET=wsec_1f3f4a682a4a3e718e4ac646128770534675dfeedf6f7c4b878ed27e90c518aa` to Vercel's project → Settings → Environment Variables, then redeploy (Vercel doesn't pick up new env vars on an existing deployment without one). Still to actually test: place one real call and confirm the `actions` row updates automatically via the webhook, not just via polling.
-
-### 5. ~~Settle which branch the team keeps building on~~ — done
-`main` is the trunk. Everyone builds features on their own branch, then merges back into `main` when a feature's done — `main` is already up to date with everything from `ayo` as of this merge. Don't build directly on `main`; branch off it, merge back into it.
-
-### 6. Once #1 and #2 are done: a full live run through the actual product
-Not a script — click through the real dashboard: notice fires automatically → real check-in conversation → real call placed → confirmation trail updates live via Realtime. This is the point where Flow 1's last checklist item actually gets checked off for real.
-
-### 7. Then: rehearsals (Step 18 in `ai.md`)
-Decide who plays the receptionist, verify their number in Twilio, run a genuinely-improvised rehearsal call, record the cleanest run as a backup clip. Nothing technical blocks this once #6 is done.
+- **Screens 2 & 3 are real, separate pages** — `/checkin` and
+  `/call/[actionId]`, not cards embedded in the dashboard. Matches the UI
+  brief's "edge-to-edge, you've left the dashboard" intent.
+- **Screen 2** (check-in chat): side-by-side bubble mechanic, Kuno's mascot
+  avatar, amber `kuno-accent`/`kuno-surface` palette, IBM Plex Mono reserved
+  for call-log metadata. Runs purely in the patient's chosen language — no
+  English caption shown alongside it (deliberate deviation from the original
+  brief, by request). Default check-in language is Chinese, not Yoruba
+  (Yoruba TTS isn't supported by any ElevenLabs voice model). Verified against
+  both real Claude round-trips and a hand-written mock script matching
+  `calls.md` exactly.
+- **Screen 3** (call log): GP practice header, Live/Recording indicator, mono
+  timer, full-width transcript that auto-scrolls to the latest turn (no more
+  boxed-in scroll panel), Kuno vs. Receptionist bubbles, and an inline
+  "📅 Checked against protected rest day" badge on the pacing-negotiation turn
+  — detected via keyword match so it works on real (dynamic) transcripts, not
+  just the mock script.
+- **Completed calls now actually show the conversation.** Found a real gap:
+  the completed-call page was discarding the transcript entirely, showing
+  only a plain summary banner. Fixed — the full call now renders as bubbles
+  under "The call, in full."
+- **Mock harness** (`NEXT_PUBLIC_MOCK_SCREENS=1`, `lib/mock/*`) lets both
+  screens be built and demoed without touching Claude/ElevenLabs/Supabase.
+  Caught one real incident during this work: an early version placed a real
+  outbound call during automated testing because `placeCall()` wasn't gated —
+  fixed immediately, the stray call was hung up via the Twilio API.
+- **Mobile QA**: zero horizontal overflow at 390×844 across all three pages
+  and every state (checked via Playwright, not eyeballed), accessibility
+  panel confirmed working on all three pages. Found and fixed one incidental
+  overflow bug in `ConfirmationTrail.tsx` (screen 1) — a stray corrupted DB
+  row's unbroken JSON text had nowhere to wrap; added `wrap-break-word` so
+  this can't recur with any future long, space-less description.
+- **Voice-mode input ("Talk with Kuno").** A second entry bar on the notice
+  card alongside "Start check-in," routing to `/checkin?mode=voice`. New
+  `lib/useVoiceInput.ts` wraps the Web Speech API's `SpeechRecognition` for
+  speech-to-text, mic button shown above the existing typed input (which
+  stays as a fallback, not replaced) — tap to speak, interim transcript shown
+  live, final result goes through the same `sendMessage()` path as typed
+  input either way. Caught and fixed one accessibility gap during testing
+  (the mic button had no accessible name). **Not yet verified with a real
+  microphone** — headless testing confirmed the UI/routing/fallback logic,
+  but actual speech recognition needs a real browser + mic to try.
+- **Screen 1 rebuilt** to match `docs/ui-brief-v2.md`'s Juno-style Home:
+  `ForestIllustration`, `GamificationRow` (decorative — trophy/streak/tasks/
+  gift/gear, none functional, matches the real Juno app), `KunoNoticeBar`
+  (Kuno's amber entry point, reuses `/checkin` and the `kuno-accent` tokens),
+  `TodaysPlanCard` (the pacing week folded inline, shows the protected rest
+  day and — once Kuno books something — the new booking next to it, the
+  demo's closing beat), `BottomNav` (5-tab illusion, only Home routes
+  anywhere). Replaces `PatientHeader`/`PacingStrip`/`ConfirmationTrail`/the
+  old `AttentionCard` notice-card. Reviewed for integration and found two
+  real bugs, both fixed and verified against the live database: (1) the
+  opening state was completely broken on a fresh reseed — a plain
+  `actions.length > 0` check didn't distinguish Juno's raw "proposed" flag
+  from Kuno having actually acted, so the notice bar never showed and the
+  update badge showed immediately; (2) the "Booked by Kuno" pill in
+  `TodaysPlanCard` excluded `status === "completed"`, so it vanished at the
+  exact moment a real call finished instead of persisting as the payoff.
 
 ---
 
-## Explicitly out of scope — don't build these (per `description.md`'s own non-goals)
-No real wearable integration, no AI-calls-AI simulation, no auth/login beyond the single seeded patient, no multilingual/dubbing layer unless both flows are fully working with time remaining, no affordability check unless both flows are done (it's explicitly stretch-tier, same as multilingual).
+## What's actually left
 
-## Not blocking anyone — for awareness only
-- `DEMO_RECEIVING_NUMBER` is still your own number — confirm before demo day.
-- Voice Design for a distinct Kuno voice — not confirmed either way.
-- Both seeded providers (Riverside GP Practice, City Cardiology Clinic) point at the same demo number — fine, just don't be surprised both "practices" ring the same phone.
-- A stray empty `a.py` sits in the repo root — harmless, worth a `git rm` during housekeeping.
-- Twilio's on a Full account now — the trial-disclaimer demo-safeguard note in `description.md` no longer applies.
+### 1. ~~Fix the ElevenLabs phone number~~ — done; real-call verification pending your own test
+ElevenLabs is confirmed working again. Per direct instruction, the mock path
+is now deleted entirely — `lib/mock/`, `NEXT_PUBLIC_MOCK_SCREENS`, and every
+`MOCK_MODE` branch in `app/checkin/page.tsx` / `components/LiveCallView.tsx` /
+`app/call/[actionId]/page.tsx` are gone. Both screens now always hit real
+Claude/ElevenLabs — build and lint pass clean, no stale references left in
+any code file (only historical mentions remain in `p2&3.md`/`docs/*`, which
+is expected — those are planning-doc records, not live code). **Not yet
+verified with a real end-to-end call** — you're testing this yourself after
+redeploying, per your own request, so Phase 6's completed-transcript view
+against genuine ElevenLabs data is still unconfirmed until your feedback.
+
+### 2. Merge `ayo` → `main` and redeploy
+Still outstanding from before this UI work started, and now even more true —
+`main` currently runs the pre-screens-2/3 (and pre-screen-1-rebuild) build.
+`main` stays untouched until you say otherwise.
+
+### 3. Screen 1 follow-ups
+Mostly done now (see Done, above). Two things noticed, not addressed:
+- **No language switcher.** The old `PatientHeader`'s dropdown (switch to
+  English/Yoruba) has no replacement — `language` is hardcoded to `"zh"` with
+  no setter used anywhere. Might be intentional for a fixed-language demo,
+  but there's currently no UI way to test/demo other languages without
+  editing the URL directly.
+- **No persistent action history on the dashboard.** `ConfirmationTrail.tsx`
+  (the old "every action is visible, reviewable, and confirmed" list) was
+  deleted rather than restyled — reasonable, since it isn't part of
+  `docs/ui-brief-v2.md`'s screen-1 spec, and the detailed "exactly what was
+  said" review still exists on `/call/[actionId]` right after each call. But
+  there's no way to re-open a *past* call's full transcript from the
+  dashboard once you've navigated away from it.
+
+### 4. Verify voice input with a real microphone
+The UI, routing, and text-input fallback are all confirmed working; actual
+speech recognition (does it correctly transcribe Chinese/English speech and
+feed it into the chat) hasn't been tried against a real mic yet.
+
+### 5. Accessibility floor — not fully audited
+Confirmed the accessibility panel opens correctly on all three pages, but
+haven't specifically checked: visible focus states on the new bubbles/
+buttons, or contrast of `--kuno-accent` against `--kuno-surface` and white
+(the brief calls both out explicitly).
+
+### 6. Rehearsal recording
+Once #1–#2 are done, do a deliberate, timed dry run of the full script (both
+languages) and record the cleanest take as the demo backup clip, per
+`docs/mvp.md` Phase 6 — still not done.
+
+### 7. Two small backend anomalies noticed, not fixed (out of scope — receptionist-call logic)
+- When `placeOutboundCall` throws, the action row is left at
+  `status: "calling"` with `conversation_id: null` instead of being marked
+  `"failed"` — observed once, during the earlier ElevenLabs phone-number
+  issue, may or may not still reproduce now that it's fixed.
+- That same failed attempt's `call_brief` came back from Claude with
+  garbled, XML-tag-like content in the `boundaries` field — possibly a
+  one-off model glitch, only ever observed once, worth a second look if it
+  recurs rather than assumed-fixed.
+
+### 8. Demo-day housekeeping (nothing blocks on these)
+- Reseed before the demo (`npm run reseed`) so the trail is clean.
+- Confirm which language to actually demo with — Chinese is the current
+  default; Yoruba is still selectable but not TTS-supported.
