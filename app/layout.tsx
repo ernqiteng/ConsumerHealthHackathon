@@ -1,10 +1,18 @@
 import type { Metadata } from "next";
-import { Fredoka } from "next/font/google";
+import { Fredoka, IBM_Plex_Mono } from "next/font/google";
 import AccessibilityPanel from "@/components/AccessibilityPanel";
 import "./globals.css";
 
 const fredoka = Fredoka({
   variable: "--font-fredoka",
+  subsets: ["latin"],
+});
+
+// Kuno's signature detail — timestamps/call-log metadata only (screen 3).
+// See docs/ui-brief-v2.md: "don't use the mono face anywhere else."
+const plexMono = IBM_Plex_Mono({
+  variable: "--font-plex-mono",
+  weight: ["400", "500"],
   subsets: ["latin"],
 });
 
@@ -52,7 +60,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${fredoka.variable} h-full antialiased`}
+      className={`${fredoka.variable} ${plexMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
