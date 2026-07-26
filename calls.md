@@ -1,21 +1,21 @@
 # User 
 
-Kuno: Se kilode ti o o mu oogun yin ni ojo meji sehin?
+Kuno: 你为什么这两天没有吃药呢?
 (Why did you miss your dose the last two days?)
 
-Amara: Mo gbiyanju lati paṣẹ lori ẹrọ, sugbon o ni pe mo nilo "medication review" kan. Ko si nkankan ti o so bi mo se le se e, ati agbara mi ko to lati pe won loni.
+Amara: 我试着在网上订购,但网站说我需要先做一次"用药复查"。它没说清楚该怎么处理,而且我今天真的没有精力打电话给诊所。
 (I tried to order it online, but it said I need a "medication review." It didn't say how to sort it, and I don't have the energy to call them today.)
 
-Kuno: Mo ye yin — kii se ẹbi yin rara. Eyi maa nsele si opolopo eniyan, ati awon ile-iwosan ko sábà maa n so bi a se le tesiwaju.
+Kuno: 我明白——这真的不是你的错。很多人都会遇到这种情况,诊所常常没有说清楚接下来该怎么办。
 (I understand — that's really not on you. This happens to a lot of people, and practices often don't explain how to move it forward.)
 
-Kuno: Se e fe ki n pe won fun yin bayii, ki n si so fun yin ni kete ti mo ba ti pari?
+Kuno: 你希望我现在替你打电话给诊所,办好之后马上告诉你吗?
 (Would you like me to call them for you now, and let you know as soon as it's sorted?)
 
-Amara: Ẹ jọ̀ọ́, ẹ ṣe é.
+Amara: 好的,麻烦你了。
 (Please, go ahead.)
 
-Kuno: O daa — mo n pe won bayii.
+Kuno: 好的——我现在就打电话。
 (Okay — calling them now.)
 
 

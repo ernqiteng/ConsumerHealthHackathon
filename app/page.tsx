@@ -27,10 +27,10 @@ export default function Home() {
   const [actions, setActions] = useState<Action[]>([]);
   const [days, setDays] = useState<PacingDay[] | null>(null);
   const [patientContext, setPatientContext] = useState<PatientContext | null>(null);
-  // Yorùbá by default per current demo prep — switch via the header selector
-  // (e.g. to Chinese) any time before the demo; purely a UI/prompt choice,
-  // doesn't touch the receptionist-call path at all.
-  const [language, setLanguage] = useState("yo");
+  // Chinese by default per current demo prep — switch via the header selector
+  // any time before the demo; purely a UI/prompt choice, doesn't touch the
+  // receptionist-call path at all.
+  const [language, setLanguage] = useState("zh");
 
   // Merge a row into local state by id, newest-first. Used by both the
   // Realtime subscription and the direct call-completion callback, so
