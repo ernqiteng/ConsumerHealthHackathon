@@ -55,6 +55,12 @@
   --color-juno-brand-tint: #e4f2f9;
   --color-juno-brand-ink: #1c5068;
 
+  /* Kuno signature — screens 2 & 3 only (docs/ui-brief-v2.md). Warm amber,
+     distinct from every Juno pastel above — "something is happening." */
+  --color-kuno-accent: #c97d1e;
+  --color-kuno-accent-deep: #8a5417;
+  --color-kuno-surface: #fbf3e7;
+
   /* User-adjustable text size — multiplied into the root font-size so every
      rem-based Tailwind utility scales without touching components. */
   --font-scale: 1;
@@ -70,7 +76,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-fredoka);
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   --color-ink: var(--color-ink);
   --color-ink-muted: var(--color-ink-muted);
@@ -116,6 +122,10 @@
   --color-juno-brand-strong: var(--color-juno-brand-strong);
   --color-juno-brand-tint: var(--color-juno-brand-tint);
   --color-juno-brand-ink: var(--color-juno-brand-ink);
+
+  --color-kuno-accent: var(--color-kuno-accent);
+  --color-kuno-accent-deep: var(--color-kuno-accent-deep);
+  --color-kuno-surface: var(--color-kuno-surface);
 }
 
 html {
