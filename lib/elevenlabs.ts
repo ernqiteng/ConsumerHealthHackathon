@@ -47,10 +47,14 @@ export async function placeOutboundCall(opts: {
   if (!conversationId) {
     throw new Error(`No conversation id in response: ${JSON.stringify(data)}`);
   }
-  // Confirmed present in the response (live-transcript-plan.md Phase 0a) —
-  // used only to attach the optional live-transcript media-stream fork
-  // (lib/liveTranscriptFork.ts). Never required for the call itself.
+  // ElevenLabs' docs list callSid in the schema, but this hasn't been
+  // empirically confirmed against our own account's actual response yet
+  // (live-transcript-plan.md Phase 4) — log the raw keys so that's visible
+  // the next time a real call is placed, rather than failing silently.
   const callSid = data.callSid ?? data.call_sid ?? null;
+  if (!callSid) {
+    console.warn(`[elevenlabs] no callSid in outbound-call response. Raw keys: ${Object.keys(data).join(", ")}`);
+  }
   return { conversationId, callSid };
 }
 
