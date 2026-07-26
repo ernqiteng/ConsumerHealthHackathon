@@ -6,6 +6,7 @@ import { HeartHandshake, MessageCircle, PhoneCall } from "lucide-react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart, isToolUIPart, getToolName, type UIMessage } from "ai";
 import LiveCallView from "@/components/LiveCallView";
+import { checkinOpener, checkinUiStrings } from "@/lib/languages";
 
 type CheckInState =
   | "notice"
@@ -14,9 +15,6 @@ type CheckInState =
   | "handoff"
   | "calling"
   | "completed";
-
-const KUNO_MESSAGE =
-  "I noticed a few missed evening doses recently — no judgment. What got in the way?";
 
 type CallResult = {
   actionId: string;
@@ -28,6 +26,8 @@ type AttentionCardProps = {
   patientId: string | null;
   providerId: string | null;
   providerName: string;
+  medication: string | null;
+  language: string;
   onCallCompleted: (result: CallResult) => void;
 };
 
@@ -35,6 +35,8 @@ export default function AttentionCard({
   patientId,
   providerId,
   providerName,
+  medication,
+  language,
   onCallCompleted,
 }: AttentionCardProps) {
   const [state, setState] = useState<CheckInState>("notice");
@@ -44,16 +46,22 @@ export default function AttentionCard({
   const [placingCall, setPlacingCall] = useState(false);
   const [callSummary, setCallSummary] = useState<string | null>(null);
 
-  // The transport's body is resolved per-request, so read patientId through a
-  // ref — the Chat instance is created once, before /api/patient resolves.
+  const medicationLabel = medication ?? "your prescription";
+  const ui = checkinUiStrings(language);
+
+  // The transport's body is resolved per-request, so read patientId/language
+  // through refs — the Chat instance is created once, before /api/patient
+  // resolves and before the patient picks a language.
   const patientIdRef = useRef(patientId);
   patientIdRef.current = patientId;
+  const languageRef = useRef(language);
+  languageRef.current = language;
 
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
         api: "/api/checkin",
-        body: () => ({ patientId: patientIdRef.current }),
+        body: () => ({ patientId: patientIdRef.current, language: languageRef.current }),
       }),
     [],
   );
@@ -61,11 +69,13 @@ export default function AttentionCard({
   // Kuno's opener is seeded (not generated) so the notice→chat transition is
   // instant; everything after it is a real streamed Claude exchange. Typed
   // explicitly so useChat's generic doesn't over-narrow from the literal.
+  // Re-seeded whenever the chat (re)starts in a possibly-different language —
+  // see the "Start check-in" button below, which remounts via key={language}.
   const seededMessages: UIMessage[] = [
     {
       id: "kuno-opener",
       role: "assistant",
-      parts: [{ type: "text", text: KUNO_MESSAGE }],
+      parts: [{ type: "text", text: checkinOpener(language) }],
     },
   ];
 
@@ -109,7 +119,7 @@ export default function AttentionCard({
           patientId,
           providerId,
           type: "prescription_chase",
-          medication: "propranolol",
+          medication,
         }),
       });
       if (!res.ok) {
@@ -188,7 +198,7 @@ export default function AttentionCard({
             </h2>
             <p className="mt-3 leading-7 text-ink-muted">
               {callSummary ??
-                "The repeat prescription authorisation for propranolol will be processed today."}
+                `The repeat prescription authorisation for ${medicationLabel} will be processed today.`}
             </p>
           </div>
         </div>
@@ -207,7 +217,7 @@ export default function AttentionCard({
         </h2>
         <p className="mt-3 max-w-2xl leading-7 text-ink-muted">
           Kuno can call {providerName} and ask them to process the
-          repeat authorisation for propranolol.
+          repeat authorisation for {medicationLabel}.
         </p>
         <button
           onClick={placeCall}
@@ -278,22 +288,22 @@ export default function AttentionCard({
         {showQuickReplies && (
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <button
-              onClick={() => sendMessage({ text: "I couldn't get my prescription" })}
+              onClick={() => sendMessage({ text: ui.quickReplies[0] })}
               className="rounded-xl border border-accent-border bg-white px-4 py-3 text-left text-sm font-medium text-accent-ink transition hover:bg-accent-tint"
             >
-              I couldn&apos;t get my prescription
+              {ui.quickReplies[0]}
             </button>
             <button
-              onClick={() => sendMessage({ text: "My routine was disrupted" })}
+              onClick={() => sendMessage({ text: ui.quickReplies[1] })}
               className="rounded-xl border border-accent-border bg-white px-4 py-3 text-left text-sm font-medium text-accent-ink transition hover:bg-accent-tint"
             >
-              My routine was disrupted
+              {ui.quickReplies[1]}
             </button>
             <button
-              onClick={() => sendMessage({ text: "I'm feeling really overwhelmed by all of this" })}
+              onClick={() => sendMessage({ text: ui.quickReplies[2] })}
               className="rounded-xl border border-juno-border bg-white px-4 py-3 text-left text-sm font-medium text-juno transition hover:bg-juno-tint"
             >
-              I&apos;m feeling overwhelmed
+              {ui.quickReplies[2]}
             </button>
           </div>
         )}
@@ -302,7 +312,7 @@ export default function AttentionCard({
           <input
             value={inputValue}
             onChange={(event) => setInputValue(event.target.value)}
-            placeholder="Or type what happened…"
+            placeholder={ui.inputPlaceholder}
             className="flex-1 rounded-xl border border-accent-border bg-white px-4 py-3 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent"
           />
           <button
@@ -310,7 +320,7 @@ export default function AttentionCard({
             disabled={!inputValue.trim() || chatBusy}
             className="rounded-xl bg-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-accent-strong disabled:opacity-40"
           >
-            Send
+            {ui.send}
           </button>
         </form>
       </section>
