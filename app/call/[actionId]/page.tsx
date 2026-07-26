@@ -9,8 +9,6 @@ import ReadAloudText from "@/components/ReadAloudText";
 import TranscriptBubble from "@/components/TranscriptBubble";
 import { parseTranscript, type TranscriptTurn } from "@/lib/transcript";
 
-const MOCK_MODE = process.env.NEXT_PUBLIC_MOCK_SCREENS === "1";
-
 type PatientContext = {
   patientId: string;
   providerId: string;
@@ -51,12 +49,6 @@ export default function CallPage() {
   }, []);
 
   const handleRetry = async () => {
-    if (MOCK_MODE) {
-      router.replace(
-        `/call/mock-action-id?provider=${encodeURIComponent(providerName)}&medication=${encodeURIComponent(medicationLabel)}`,
-      );
-      return;
-    }
     if (!patient?.patientId || !patient?.providerId) return;
     const res = await fetch("/api/act", {
       method: "POST",

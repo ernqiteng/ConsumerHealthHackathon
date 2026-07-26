@@ -2,12 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PhoneCall, PhoneOff, RotateCcw } from "lucide-react";
-import { MOCK_CALL_SCRIPT } from "@/lib/mock/call-script";
 import TranscriptBubble from "@/components/TranscriptBubble";
 import { parseTranscriptLine, type TranscriptTurn } from "@/lib/transcript";
-
-// Same mock gate as app/checkin/page.tsx — see p2&3.md Phase 0.
-const MOCK_MODE = process.env.NEXT_PUBLIC_MOCK_SCREENS === "1";
 
 type ActionRow = {
   status: string;
@@ -31,7 +27,6 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
   const [seconds, setSeconds] = useState(0);
   const [brief, setBrief] = useState<Record<string, string> | null>(null);
   const [liveTranscript, setLiveTranscript] = useState<string[]>([]);
-  const [mockTurnIndex, setMockTurnIndex] = useState(0);
   const completedRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -41,36 +36,7 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
     return () => window.clearInterval(timer);
   }, [outcome]);
 
-  // Mock playback (Phase 0/p2&3.md) — plays calls.md's receptionist script on
-  // a timer instead of polling /api/actions, so no ElevenLabs call happens.
   useEffect(() => {
-    if (!MOCK_MODE || outcome !== "connecting") return;
-    const timeout = window.setTimeout(() => setOutcome("live"), 1200);
-    return () => window.clearTimeout(timeout);
-  }, [outcome]);
-
-  useEffect(() => {
-    if (!MOCK_MODE || outcome !== "live") return;
-    if (mockTurnIndex >= MOCK_CALL_SCRIPT.length) {
-      if (completedRef.current) return;
-      const timeout = window.setTimeout(() => {
-        completedRef.current = true;
-        onComplete({
-          summary:
-            "The repeat prescription authorisation for hydroxychloroquine will be processed today; a medication review is booked for Thursday at 2:15pm.",
-          transcript: MOCK_CALL_SCRIPT.map(
-            (turn) => `${turn.speaker === "kuno" ? "Kuno" : "Receptionist"}: ${turn.text}`,
-          ).join("\n"),
-        });
-      }, 1200);
-      return () => window.clearTimeout(timeout);
-    }
-    const timeout = window.setTimeout(() => setMockTurnIndex((i) => i + 1), 1400);
-    return () => window.clearTimeout(timeout);
-  }, [outcome, mockTurnIndex, onComplete]);
-
-  useEffect(() => {
-    if (MOCK_MODE) return;
     let cancelled = false;
     let inFlight = false;
 
@@ -127,13 +93,7 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
   const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
   const remainingSeconds = String(seconds % 60).padStart(2, "0");
 
-  const displayTranscript: TranscriptTurn[] = MOCK_MODE
-    ? MOCK_CALL_SCRIPT.slice(0, mockTurnIndex).map((turn) => ({
-        speaker: turn.speaker === "kuno" ? "kuno" : "other",
-        text: turn.text,
-        pacingHighlight: turn.pacingHighlight,
-      }))
-    : liveTranscript.map(parseTranscriptLine);
+  const displayTranscript: TranscriptTurn[] = liveTranscript.map(parseTranscriptLine);
 
   // Follows the transcript as it grows, same as the check-in page's natural
   // page-scroll — no boxed-in scroll panel to fight with. Must run
@@ -197,11 +157,6 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
           <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-kuno-accent-deep/70">
             <span className="h-2 w-2 animate-pulse rounded-full bg-rose-strong" />
             Live &middot; Recording
-            {MOCK_MODE && (
-              <span className="rounded-full bg-kuno-accent/10 px-2 py-0.5 text-xs font-semibold normal-case text-kuno-accent-deep">
-                mock
-              </span>
-            )}
           </p>
           <h2 className="mt-1 text-2xl font-bold text-kuno-accent-deep">Calling {providerName}</h2>
         </div>
