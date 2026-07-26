@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, type SubmitEvent } from "react";
 import { motion } from "framer-motion";
-import { HeartHandshake, MessageCircle, PhoneCall } from "lucide-react";
+import Image from "next/image";
+import { HeartHandshake, PhoneCall } from "lucide-react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart, isToolUIPart, getToolName, type UIMessage } from "ai";
 import LiveCallView from "@/components/LiveCallView";
@@ -282,87 +283,95 @@ export default function AttentionCard({
     const showQuickReplies = !MOCK_MODE && messages.length === 1 && !chatBusy;
     const mockTurns = MOCK_MODE ? mockScript.slice(0, mockTurnIndex) : [];
 
+    // Normalizes mock and live messages into one shape so both render through
+    // the same side-by-side bubble mechanic (docs/ui-brief-v2.md's "signature
+    // element") — Kuno always left, the other party always right.
+    const displayTurns: { key: string; isKuno: boolean; text: string; caption?: string }[] =
+      MOCK_MODE
+        ? mockTurns.map((turn, index) => ({
+            key: `mock-${index}`,
+            isKuno: turn.speaker === "kuno",
+            text: turn.text,
+            caption: turn.caption,
+          }))
+        : messages
+            .map((message) => ({
+              key: message.id,
+              isKuno: message.role !== "user",
+              text: message.parts
+                .filter(isTextUIPart)
+                .map((part) => part.text)
+                .join(""),
+            }))
+            .filter((turn) => turn.text.trim().length > 0);
+
     return (
-      <section className="rounded-3xl bg-blue p-6 shadow-sm">
-        <p className="flex items-center gap-2 text-sm font-semibold text-blue-ink">
-          <MessageCircle size={16} />
-          Kuno check-in
-          {MOCK_MODE && (
-            <span className="rounded-full bg-blue-strong/10 px-2 py-0.5 text-xs font-semibold text-blue-strong">
-              mock
-            </span>
-          )}
-        </p>
+      <section className="rounded-3xl bg-kuno-surface p-6 shadow-sm">
+        <div className="flex items-center gap-2">
+          <Image
+            src="/mascot.jpg"
+            alt=""
+            aria-hidden
+            width={28}
+            height={28}
+            className="h-7 w-7 rounded-full object-cover shadow-sm"
+          />
+          <p className="flex items-center gap-2 text-sm font-semibold text-kuno-accent-deep">
+            Kuno check-in
+            {MOCK_MODE && (
+              <span className="rounded-full bg-kuno-accent/10 px-2 py-0.5 text-xs font-semibold text-kuno-accent-deep">
+                mock
+              </span>
+            )}
+          </p>
+        </div>
 
-        <div className="mt-4 max-w-2xl space-y-3">
-          {MOCK_MODE
-            ? mockTurns.map((turn, index) => (
-                <div
-                  key={`mock-${index}`}
-                  className={
-                    turn.speaker === "patient"
-                      ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-blue-strong px-4 py-3 leading-7 text-white shadow-sm"
-                      : "w-fit max-w-[85%] rounded-2xl bg-card p-4 leading-7 text-ink shadow-sm"
-                  }
-                >
-                  <p>{turn.text}</p>
-                  {turn.caption && (
-                    <p className="mt-1 text-sm text-ink-subtle">{turn.caption}</p>
-                  )}
-                </div>
-              ))
-            : messages.map((message) => {
-                const text = message.parts
-                  .filter(isTextUIPart)
-                  .map((part) => part.text)
-                  .join("");
-                if (!text.trim()) return null;
-
-                if (message.role === "user") {
-                  return (
-                    <div
-                      key={message.id}
-                      className="ml-auto w-fit max-w-[85%] rounded-2xl bg-blue-strong px-4 py-3 leading-7 text-white shadow-sm"
-                    >
-                      {text}
-                    </div>
-                  );
+        <div className="mt-4 flex flex-col gap-3">
+          {displayTurns.map((turn) => (
+            <div key={turn.key} className={`flex ${turn.isKuno ? "justify-start" : "justify-end"}`}>
+              <div
+                className={
+                  turn.isKuno
+                    ? "w-fit max-w-[80%] rounded-2xl bg-card p-4 leading-7 text-ink shadow-sm"
+                    : "w-fit max-w-[80%] rounded-2xl bg-kuno-accent px-4 py-3 leading-7 text-white shadow-sm"
                 }
-
-                return (
-                  <div
-                    key={message.id}
-                    className="w-fit max-w-[85%] rounded-2xl bg-card p-4 leading-7 text-ink shadow-sm"
-                  >
-                    {readAloudChat ? (
-                      <ReadAloudText
-                        text={text}
-                        className="leading-7 text-ink"
-                        buttonClassName="bg-blue-soft text-blue-strong hover:bg-blue-soft/70"
-                      />
-                    ) : (
-                      text
-                    )}
-                  </div>
-                );
-              })}
+              >
+                {turn.isKuno && readAloudChat ? (
+                  <ReadAloudText
+                    text={turn.text}
+                    className="leading-7 text-ink"
+                    buttonClassName="bg-kuno-accent/10 text-kuno-accent-deep hover:bg-kuno-accent/20"
+                  />
+                ) : (
+                  <p>{turn.text}</p>
+                )}
+                {turn.caption && (
+                  <p className={`mt-1 text-sm ${turn.isKuno ? "text-ink-subtle" : "text-white/80"}`}>
+                    {turn.caption}
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
 
           {!MOCK_MODE && status === "submitted" && (
-            <div className="w-fit rounded-2xl bg-card p-4 shadow-sm">
-              <div className="flex gap-1 py-1">
-                {[0, 1, 2].map((dot) => (
-                  <motion.span
-                    key={dot}
-                    className="h-2 w-2 rounded-full bg-ink-subtle"
-                    animate={{ y: [0, -4, 0] }}
-                    transition={{
-                      duration: 0.8,
-                      repeat: Infinity,
-                      delay: dot * 0.15,
-                      ease: "easeInOut",
-                    }}
-                  />
-                ))}
+            <div className="flex justify-start">
+              <div className="w-fit rounded-2xl bg-card p-4 shadow-sm">
+                <div className="flex gap-1 py-1">
+                  {[0, 1, 2].map((dot) => (
+                    <motion.span
+                      key={dot}
+                      className="h-2 w-2 rounded-full bg-ink-subtle"
+                      animate={{ y: [0, -4, 0] }}
+                      transition={{
+                        duration: 0.8,
+                        repeat: Infinity,
+                        delay: dot * 0.15,
+                        ease: "easeInOut",
+                      }}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -372,13 +381,13 @@ export default function AttentionCard({
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <button
               onClick={() => sendMessage({ text: ui.quickReplies[0] })}
-              className="rounded-full bg-card px-4 py-3 text-left text-sm font-semibold text-blue-ink shadow-sm transition hover:bg-blue-soft"
+              className="rounded-full bg-card px-4 py-3 text-left text-sm font-semibold text-kuno-accent-deep shadow-sm transition hover:bg-kuno-accent/10"
             >
               {ui.quickReplies[0]}
             </button>
             <button
               onClick={() => sendMessage({ text: ui.quickReplies[1] })}
-              className="rounded-full bg-card px-4 py-3 text-left text-sm font-semibold text-blue-ink shadow-sm transition hover:bg-blue-soft"
+              className="rounded-full bg-card px-4 py-3 text-left text-sm font-semibold text-kuno-accent-deep shadow-sm transition hover:bg-kuno-accent/10"
             >
               {ui.quickReplies[1]}
             </button>
@@ -397,12 +406,12 @@ export default function AttentionCard({
               value={inputValue}
               onChange={(event) => setInputValue(event.target.value)}
               placeholder={ui.inputPlaceholder}
-              className="min-w-0 flex-1 rounded-full bg-card px-4 py-3 text-sm text-ink shadow-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-blue-strong"
+              className="min-w-0 flex-1 rounded-full bg-card px-4 py-3 text-sm text-ink shadow-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-kuno-accent"
             />
             <button
               type="submit"
               disabled={!inputValue.trim() || chatBusy}
-              className="rounded-full bg-blue-strong px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-strong-hover disabled:opacity-40"
+              className="rounded-full bg-kuno-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-kuno-accent-deep disabled:opacity-40"
             >
               {ui.send}
             </button>
