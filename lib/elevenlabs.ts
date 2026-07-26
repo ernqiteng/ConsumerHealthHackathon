@@ -85,7 +85,12 @@ export async function waitForCompletion(
 }
 
 export function formatTranscript(turns: TranscriptTurn[]): string {
+  // Real calls include tool-call-only turns (e.g. checking pacing) with
+  // message: null — found via a live call using check_pacing_window. Skip
+  // them; they're not something a patient reading "what was said" needs to
+  // see, and rendering them literally produces a confusing "Kuno: null" line.
   return turns
+    .filter((t) => t.message)
     .map((t) => `${t.role === "agent" ? "Kuno" : "Receptionist"}: ${t.message}`)
     .join("\n");
 }

@@ -1,27 +1,49 @@
-import { streamText, tool, stepCountIs } from "ai";
+import { streamText, tool, stepCountIs, convertToModelMessages, type UIMessage, type SystemModelMessage } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { CHECKIN_SYSTEM_PROMPT } from "@/lib/engine/checkin-prompt";
 import { buildHistoryBlock } from "@/lib/engine/checkin";
+import { languageLabel } from "@/lib/languages";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const { messages, patientId } = await req.json();
+  // useChat's DefaultChatTransport sends UIMessages (parts arrays), which
+  // streamText doesn't accept directly — convert to ModelMessages first.
+  const {
+    messages,
+    patientId,
+    language,
+  }: { messages: UIMessage[]; patientId: string; language?: string } = await req.json();
   const historyBlock = await buildHistoryBlock(patientId);
+
+  const system: SystemModelMessage[] = [
+    { role: "system", content: CHECKIN_SYSTEM_PROMPT },
+    {
+      role: "system",
+      content: historyBlock,
+      providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+    },
+  ];
+
+  // Optional per-patient language preference — the barrier categories, the
+  // rules, and the demo pace are unchanged; only the words Kuno says differ.
+  const languageName = language ? languageLabel(language) : null;
+  if (languageName && language !== "en") {
+    system.push({
+      role: "system",
+      content:
+        `Respond to the patient only in ${languageName} — every message you send them, start to finish. ` +
+        `Keep the same tone, brevity (max two short sentences), and rules as above; only the language changes. ` +
+        `Tool call arguments (evidence, note) are for internal review, never shown to the patient — write those in English regardless.`,
+    });
+  }
 
   const result = streamText({
     model: anthropic("claude-sonnet-5"),
-    system: [
-      { role: "system", content: CHECKIN_SYSTEM_PROMPT },
-      {
-        role: "system",
-        content: historyBlock,
-        providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
-      },
-    ],
-    messages,
+    system,
+    messages: await convertToModelMessages(messages),
     tools: {
       classify_barrier: tool({
         description: "Record the root cause of the missed dose once you're confident.",
