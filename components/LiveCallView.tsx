@@ -2,6 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PhoneCall, PhoneOff, RotateCcw } from "lucide-react";
+import { MOCK_CALL_SCRIPT } from "@/lib/mock/call-script";
+
+// Same mock gate as AttentionCard.tsx — see p2&3.md Phase 0.
+const MOCK_MODE = process.env.NEXT_PUBLIC_MOCK_SCREENS === "1";
 
 type ActionRow = {
   status: string;
@@ -25,6 +29,7 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
   const [seconds, setSeconds] = useState(0);
   const [brief, setBrief] = useState<Record<string, string> | null>(null);
   const [liveTranscript, setLiveTranscript] = useState<string[]>([]);
+  const [mockTurnIndex, setMockTurnIndex] = useState(0);
   const completedRef = useRef(false);
 
   useEffect(() => {
@@ -33,7 +38,36 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
     return () => window.clearInterval(timer);
   }, [outcome]);
 
+  // Mock playback (Phase 0/p2&3.md) — plays calls.md's receptionist script on
+  // a timer instead of polling /api/actions, so no ElevenLabs call happens.
   useEffect(() => {
+    if (!MOCK_MODE || outcome !== "connecting") return;
+    const timeout = window.setTimeout(() => setOutcome("live"), 1200);
+    return () => window.clearTimeout(timeout);
+  }, [outcome]);
+
+  useEffect(() => {
+    if (!MOCK_MODE || outcome !== "live") return;
+    if (mockTurnIndex >= MOCK_CALL_SCRIPT.length) {
+      if (completedRef.current) return;
+      const timeout = window.setTimeout(() => {
+        completedRef.current = true;
+        onComplete({
+          summary:
+            "The repeat prescription authorisation for hydroxychloroquine will be processed today; a medication review is booked for Thursday at 2:15pm.",
+          transcript: MOCK_CALL_SCRIPT.map(
+            (turn) => `${turn.speaker === "kuno" ? "Kuno" : "Receptionist"}: ${turn.text}`,
+          ).join("\n"),
+        });
+      }, 1200);
+      return () => window.clearTimeout(timeout);
+    }
+    const timeout = window.setTimeout(() => setMockTurnIndex((i) => i + 1), 1400);
+    return () => window.clearTimeout(timeout);
+  }, [outcome, mockTurnIndex, onComplete]);
+
+  useEffect(() => {
+    if (MOCK_MODE) return;
     let cancelled = false;
     let inFlight = false;
 
@@ -138,6 +172,12 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
     );
   }
 
+  const displayTranscript = MOCK_MODE
+    ? MOCK_CALL_SCRIPT.slice(0, mockTurnIndex).map(
+        (turn) => `${turn.speaker === "kuno" ? "Kuno" : "Receptionist"}: ${turn.text}`,
+      )
+    : liveTranscript;
+
   return (
     <section className="rounded-3xl bg-blue p-6 shadow-sm">
       <div className="flex items-start justify-between gap-4">
@@ -145,6 +185,11 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
           <p className="flex items-center gap-2 text-sm font-semibold text-blue-ink">
             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-blue-strong" />
             On call with {providerName}
+            {MOCK_MODE && (
+              <span className="rounded-full bg-blue-strong/10 px-2 py-0.5 text-xs font-semibold text-blue-strong">
+                mock
+              </span>
+            )}
           </p>
           <h2 className="mt-1 text-2xl font-bold text-blue-ink">Kuno is handling this.</h2>
         </div>
@@ -162,9 +207,9 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
         </details>
       )}
 
-      {liveTranscript.length > 0 && (
+      {displayTranscript.length > 0 && (
         <div className="mt-5 max-h-56 space-y-3 overflow-y-auto rounded-2xl bg-card p-4 shadow-sm">
-          {liveTranscript.map((line, index) => (
+          {displayTranscript.map((line, index) => (
             <p key={index} className="text-sm leading-6 text-ink-muted">
               {line}
             </p>
@@ -174,7 +219,7 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
 
       <p className="mt-4 flex items-center gap-2 text-sm text-blue-ink/80">
         <PhoneCall size={16} className="text-blue-strong" />
-        {liveTranscript.length > 0
+        {displayTranscript.length > 0
           ? "Live transcript updating…"
           : "Kuno is on the call — the transcript will appear here once it's finished."}
       </p>
