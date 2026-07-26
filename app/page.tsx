@@ -32,9 +32,10 @@ export default function Home() {
   // receptionist-call path at all.
   const [language, setLanguage] = useState("zh");
 
-  // Merge a row into local state by id, newest-first. Used by both the
-  // Realtime subscription and the direct call-completion callback, so
-  // whichever arrives first wins and the other becomes a harmless no-op.
+  // Merge a row into local state by id, newest-first. The call itself is
+  // placed from /checkin and /call/[actionId] (separate pages, p2&3.md Phase
+  // 5) — this Realtime subscription is how their result reaches the
+  // dashboard, no callback chain needed across the navigation.
   const upsertAction = useCallback((row: Action) => {
     setActions((current) => {
       const rest = current.filter((a) => a.id !== row.id);
@@ -135,26 +136,6 @@ export default function Home() {
     };
   }, [patientContext, upsertAction]);
 
-  const handleCallCompleted = useCallback(
-    (result: { actionId: string; summary: string | null; transcript: string | null }) => {
-      const existing = actions.find((a) => a.id === result.actionId);
-      upsertAction({
-        id: result.actionId,
-        patient_id: patientContext?.patientId ?? "",
-        type: "prescription_chase",
-        status: "completed",
-        scheduled_for: existing?.scheduled_for ?? null,
-        rescheduled_from: existing?.rescheduled_from ?? null,
-        call_brief: existing?.call_brief ?? null,
-        conversation_id: existing?.conversation_id ?? null,
-        confirmation_transcript: result.transcript,
-        summary: result.summary,
-        created_at: existing?.created_at ?? new Date().toISOString(),
-      });
-    },
-    [actions, patientContext, upsertAction],
-  );
-
   return (
     <main className="min-h-screen bg-surface px-5 py-8 text-ink sm:px-10">
       <div className="mx-auto max-w-6xl space-y-6">
@@ -165,15 +146,7 @@ export default function Home() {
           onLanguageChange={setLanguage}
         />
         <PacingStrip days={days} actions={actions} />
-        <AttentionCard
-          key={language}
-          patientId={patientContext?.patientId ?? null}
-          providerId={patientContext?.providerId ?? null}
-          providerName={patientContext?.providerName ?? "Riverside GP Practice"}
-          medication={patientContext?.medication ?? null}
-          language={language}
-          onCallCompleted={handleCallCompleted}
-        />
+        <AttentionCard language={language} />
         <ConfirmationTrail actions={actions} />
       </div>
     </main>
