@@ -6,6 +6,7 @@ import { HeartHandshake, MessageCircle, PhoneCall } from "lucide-react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart, isToolUIPart, getToolName, type UIMessage } from "ai";
 import LiveCallView from "@/components/LiveCallView";
+import ReadAloudText from "@/components/ReadAloudText";
 import { checkinOpener, checkinUiStrings } from "@/lib/languages";
 
 type CheckInState =
@@ -48,6 +49,12 @@ export default function AttentionCard({
 
   const medicationLabel = medication ?? "your prescription";
   const ui = checkinUiStrings(language);
+  // The read-aloud voice picker prefers English system voices — reading
+  // Yoruba/Chinese chat text through it would mangle the words, so the
+  // Listen button only appears on chat bubbles in English mode. The status
+  // cards (access/completed/handoff) are always English UI copy, so those
+  // keep read-aloud in every language.
+  const readAloudChat = language === "en";
 
   // The transport's body is resolved per-request, so read patientId/language
   // through refs — the Chat instance is created once, before /api/patient
@@ -70,7 +77,7 @@ export default function AttentionCard({
   // instant; everything after it is a real streamed Claude exchange. Typed
   // explicitly so useChat's generic doesn't over-narrow from the literal.
   // Re-seeded whenever the chat (re)starts in a possibly-different language —
-  // see the "Start check-in" button below, which remounts via key={language}.
+  // see page.tsx, which remounts this card via key={language}.
   const seededMessages: UIMessage[] = [
     {
       id: "kuno-opener",
@@ -149,20 +156,22 @@ export default function AttentionCard({
 
   if (state === "handoff") {
     return (
-      <section className="rounded-3xl border border-juno-border bg-juno-tint p-6 shadow-sm">
+      <section className="rounded-3xl bg-lavender p-6 shadow-sm">
         <div className="flex items-start gap-3">
-          <HeartHandshake className="mt-1 text-juno" />
+          <HeartHandshake className="mt-1 text-lavender-strong" />
           <div>
-            <p className="text-sm font-medium text-juno">
+            <p className="text-sm font-semibold text-lavender-strong">
               Kuno has stepped back
             </p>
-            <h2 className="mt-1 text-2xl font-semibold">
+            <h2 className="mt-1 text-2xl font-bold text-lavender-ink">
               Juno&apos;s support tools are better placed to help here.
             </h2>
-            <p className="mt-3 max-w-2xl leading-7 text-juno-ink">
-              Kuno has not made a call or taken any action. Juno can support
-              you with this moment.
-            </p>
+            <ReadAloudText
+              text="Kuno has not made a call or taken any action. Juno can support you with this moment."
+              leadIn="Kuno has stepped back. Juno's support tools are better placed to help here."
+              className="mt-3 max-w-2xl leading-7 text-lavender-ink/80"
+              buttonClassName="bg-card text-lavender-strong hover:bg-lavender-soft"
+            />
           </div>
         </div>
       </section>
@@ -186,20 +195,25 @@ export default function AttentionCard({
 
   if (state === "completed") {
     return (
-      <section className="rounded-3xl border border-accent-border bg-accent-tint-soft p-6 shadow-sm">
+      <section className="rounded-3xl bg-green p-6 shadow-sm">
         <div className="flex items-start gap-3">
-          <PhoneCall className="mt-1 text-accent" />
+          <PhoneCall className="mt-1 text-green-strong" />
           <div>
-            <p className="text-sm font-medium text-accent-ink">
+            <p className="text-sm font-semibold text-green-ink">
               Call completed
             </p>
-            <h2 className="mt-1 text-2xl font-semibold">
+            <h2 className="mt-1 text-2xl font-bold text-green-ink">
               {providerName} confirmed the request.
             </h2>
-            <p className="mt-3 leading-7 text-ink-muted">
-              {callSummary ??
-                `The repeat prescription authorisation for ${medicationLabel} will be processed today.`}
-            </p>
+            <ReadAloudText
+              text={
+                callSummary ??
+                `The repeat prescription authorisation for ${medicationLabel} will be processed today.`
+              }
+              leadIn={`Call completed. ${providerName} confirmed the request.`}
+              className="mt-3 leading-7 text-green-ink/80"
+              buttonClassName="bg-card text-green-strong hover:bg-green-soft"
+            />
           </div>
         </div>
       </section>
@@ -208,26 +222,28 @@ export default function AttentionCard({
 
   if (state === "access") {
     return (
-      <section className="rounded-3xl border border-accent-border bg-accent-tint-soft p-6 shadow-sm">
-        <p className="text-sm font-medium text-accent-ink">
+      <section className="rounded-3xl bg-green p-6 shadow-sm">
+        <p className="text-sm font-semibold text-green-ink">
           Kuno understood
         </p>
-        <h2 className="mt-1 text-2xl font-semibold">
+        <h2 className="mt-1 text-2xl font-bold text-green-ink">
           Access barrier — the repeat prescription needs re-authorising.
         </h2>
-        <p className="mt-3 max-w-2xl leading-7 text-ink-muted">
-          Kuno can call {providerName} and ask them to process the
-          repeat authorisation for {medicationLabel}.
-        </p>
+        <ReadAloudText
+          text={`Kuno can call ${providerName} and ask them to process the repeat authorisation for ${medicationLabel}.`}
+          leadIn="Kuno understood. Access barrier — the repeat prescription needs re-authorising."
+          className="mt-3 max-w-2xl leading-7 text-green-ink/80"
+          buttonClassName="bg-card text-green-strong hover:bg-green-soft"
+        />
         <button
           onClick={placeCall}
           disabled={!patientId || !providerId || placingCall}
-          className="mt-5 rounded-xl bg-accent px-5 py-3 font-medium text-white transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-5 rounded-full bg-green-strong px-6 py-3 font-semibold text-white transition hover:bg-green-strong-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {placingCall ? "Placing call…" : "Yes, make the call"}
         </button>
         {callError && (
-          <p className="mt-3 text-sm text-danger-ink">{callError}</p>
+          <p className="mt-3 text-sm font-semibold text-rose-strong">{callError}</p>
         )}
       </section>
     );
@@ -237,8 +253,8 @@ export default function AttentionCard({
     const showQuickReplies = messages.length === 1 && !chatBusy;
 
     return (
-      <section className="rounded-3xl border border-accent-border bg-accent-tint-soft p-6 shadow-sm">
-        <p className="flex items-center gap-2 text-sm font-medium text-accent-ink">
+      <section className="rounded-3xl bg-blue p-6 shadow-sm">
+        <p className="flex items-center gap-2 text-sm font-semibold text-blue-ink">
           <MessageCircle size={16} />
           Kuno check-in
         </p>
@@ -250,22 +266,38 @@ export default function AttentionCard({
               .map((part) => part.text)
               .join("");
             if (!text.trim()) return null;
+
+            if (message.role === "user") {
+              return (
+                <div
+                  key={message.id}
+                  className="ml-auto w-fit max-w-[85%] rounded-2xl bg-blue-strong px-4 py-3 leading-7 text-white shadow-sm"
+                >
+                  {text}
+                </div>
+              );
+            }
+
             return (
               <div
                 key={message.id}
-                className={
-                  message.role === "user"
-                    ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-accent px-4 py-3 leading-7 text-white shadow-sm"
-                    : "w-fit max-w-[85%] rounded-2xl bg-white p-4 leading-7 text-ink shadow-sm"
-                }
+                className="w-fit max-w-[85%] rounded-2xl bg-card p-4 leading-7 text-ink shadow-sm"
               >
-                {text}
+                {readAloudChat ? (
+                  <ReadAloudText
+                    text={text}
+                    className="leading-7 text-ink"
+                    buttonClassName="bg-blue-soft text-blue-strong hover:bg-blue-soft/70"
+                  />
+                ) : (
+                  text
+                )}
               </div>
             );
           })}
 
           {status === "submitted" && (
-            <div className="w-fit rounded-2xl bg-white p-4 shadow-sm">
+            <div className="w-fit rounded-2xl bg-card p-4 shadow-sm">
               <div className="flex gap-1 py-1">
                 {[0, 1, 2].map((dot) => (
                   <motion.span
@@ -289,19 +321,19 @@ export default function AttentionCard({
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <button
               onClick={() => sendMessage({ text: ui.quickReplies[0] })}
-              className="rounded-xl border border-accent-border bg-white px-4 py-3 text-left text-sm font-medium text-accent-ink transition hover:bg-accent-tint"
+              className="rounded-full bg-card px-4 py-3 text-left text-sm font-semibold text-blue-ink shadow-sm transition hover:bg-blue-soft"
             >
               {ui.quickReplies[0]}
             </button>
             <button
               onClick={() => sendMessage({ text: ui.quickReplies[1] })}
-              className="rounded-xl border border-accent-border bg-white px-4 py-3 text-left text-sm font-medium text-accent-ink transition hover:bg-accent-tint"
+              className="rounded-full bg-card px-4 py-3 text-left text-sm font-semibold text-blue-ink shadow-sm transition hover:bg-blue-soft"
             >
               {ui.quickReplies[1]}
             </button>
             <button
               onClick={() => sendMessage({ text: ui.quickReplies[2] })}
-              className="rounded-xl border border-juno-border bg-white px-4 py-3 text-left text-sm font-medium text-juno transition hover:bg-juno-tint"
+              className="rounded-full bg-card px-4 py-3 text-left text-sm font-semibold text-lavender-strong shadow-sm transition hover:bg-lavender-soft"
             >
               {ui.quickReplies[2]}
             </button>
@@ -313,12 +345,12 @@ export default function AttentionCard({
             value={inputValue}
             onChange={(event) => setInputValue(event.target.value)}
             placeholder={ui.inputPlaceholder}
-            className="flex-1 rounded-xl border border-accent-border bg-white px-4 py-3 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent"
+            className="min-w-0 flex-1 rounded-full bg-card px-4 py-3 text-sm text-ink shadow-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-blue-strong"
           />
           <button
             type="submit"
             disabled={!inputValue.trim() || chatBusy}
-            className="rounded-xl bg-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-accent-strong disabled:opacity-40"
+            className="rounded-full bg-blue-strong px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-strong-hover disabled:opacity-40"
           >
             {ui.send}
           </button>
@@ -328,21 +360,30 @@ export default function AttentionCard({
   }
 
   return (
-    <section className="rounded-3xl border border-accent-border bg-accent-tint-soft p-6 shadow-sm">
-      <p className="text-sm font-medium text-accent-ink">Kuno noticed</p>
-      <h2 className="mt-1 text-2xl font-semibold">
-        A few evening doses were missed
-      </h2>
-      <p className="mt-3 max-w-2xl leading-7 text-ink-muted">
-        No judgment—Kuno can help work out what got in the way and, if you
-        want, take care of the practical next step.
-      </p>
-      <button
-        onClick={() => setState("chat")}
-        className="mt-5 rounded-xl bg-accent px-5 py-3 font-medium text-white transition hover:bg-accent-strong"
-      >
-        Start check-in
-      </button>
+    <section className="rounded-3xl bg-blue p-6 shadow-sm">
+      <div className="flex gap-3">
+        <span className="mt-1 text-2xl leading-none" aria-hidden>
+          🌙
+        </span>
+        <div>
+          <p className="text-sm font-semibold text-blue-ink">Kuno noticed</p>
+          <h2 className="mt-1 text-2xl font-bold text-blue-ink">
+            A few evening doses were missed
+          </h2>
+          <ReadAloudText
+            text="No judgment—Kuno can help work out what got in the way and, if you want, take care of the practical next step."
+            leadIn="Kuno noticed. A few evening doses were missed."
+            className="mt-3 max-w-2xl leading-7 text-blue-ink/80"
+            buttonClassName="bg-card text-blue-strong hover:bg-blue-soft"
+          />
+          <button
+            onClick={() => setState("chat")}
+            className="mt-5 rounded-full bg-blue-strong px-6 py-3 font-semibold text-white transition hover:bg-blue-strong-hover"
+          >
+            Start check-in
+          </button>
+        </div>
+      </div>
     </section>
   );
 }
