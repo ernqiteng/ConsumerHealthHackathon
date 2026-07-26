@@ -5,13 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import Image from "next/image";
-import { HeartHandshake, Mic, MicOff } from "lucide-react";
+import { ArrowLeft, HeartHandshake, Mic, MicOff } from "lucide-react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart, isToolUIPart, getToolName, type UIMessage } from "ai";
 import ReadAloudText from "@/components/ReadAloudText";
 import TranscriptBubble from "@/components/TranscriptBubble";
-import { checkinOpener, checkinUiStrings } from "@/lib/languages";
+import { CHECKIN_LANGUAGES, checkinOpener, checkinUiStrings } from "@/lib/languages";
 import { useVoiceInput } from "@/lib/useVoiceInput";
+import { useElevenLabsSpeech } from "@/lib/useElevenLabsSpeech";
 
 type PatientContext = {
   patientId: string;
@@ -89,10 +90,27 @@ function CheckinPage() {
     },
   ];
 
-  const { messages, sendMessage, status } = useChat<UIMessage>({
+  const { messages, sendMessage, status, setMessages } = useChat<UIMessage>({
     transport,
     messages: seededMessages,
   });
+
+  // Re-translate the seeded opener when the patient switches language before
+  // replying — once they've actually sent something, the conversation is
+  // live and switching language only affects new turns from here on.
+  useEffect(() => {
+    setMessages((current) =>
+      current.length === 1 && current[0].id === "kuno-opener"
+        ? [
+            {
+              id: "kuno-opener",
+              role: "assistant",
+              parts: [{ type: "text", text: checkinOpener(language) }],
+            },
+          ]
+        : current,
+    );
+  }, [language, setMessages]);
 
   // Transition out of the chat when the engine's tools fire: classify_barrier
   // with an access barrier → offer the call; handoff_to_juno → step back.
@@ -146,6 +164,12 @@ function CheckinPage() {
     }
   };
 
+  const handleLanguageChange = (event: { target: { value: string } }) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("lang", event.target.value);
+    router.push(`/checkin?${params.toString()}`);
+  };
+
   const chatBusy = status === "submitted" || status === "streaming";
 
   const handleFreeTextSubmit = (event: SubmitEvent) => {
@@ -155,17 +179,70 @@ function CheckinPage() {
     setInputValue("");
   };
 
-  // Voice input (Talk with Kuno) — called unconditionally, above the
+  // Voice input/output (Talk with Kuno) — called unconditionally, above the
   // state === "handoff"/"access" early returns below (Rules of Hooks).
   const voiceInput = useVoiceInput(language);
+  const kunoSpeech = useElevenLabsSpeech();
+  const lastSpokenIdRef = useRef<string | null>(null);
+  const lastKunoTextRef = useRef<string>("");
+
+  const speakAndListen = (kunoMessage: { id: string; text: string }) => {
+    const spokenKey = `${kunoMessage.id}:${kunoMessage.text}`;
+    if (lastSpokenIdRef.current === spokenKey) return;
+    lastSpokenIdRef.current = spokenKey;
+    lastKunoTextRef.current = kunoMessage.text;
+    kunoSpeech.speak(kunoMessage.text).then(() => {
+      voiceInput.start((heard) => sendMessage({ text: heard }));
+    });
+  };
+
+  const lastKunoMessage = () => {
+    const lastKuno = [...messages].reverse().find((message) => message.role !== "user");
+    if (!lastKuno) return null;
+    const text = lastKuno.parts
+      .filter(isTextUIPart)
+      .map((part) => part.text)
+      .join("");
+    return text.trim() ? { id: lastKuno.id, text } : null;
+  };
+
   const handleMicToggle = () => {
     if (voiceInput.isListening) {
       voiceInput.stop();
       return;
     }
-    if (chatBusy) return;
+    if (chatBusy || kunoSpeech.isSpeaking) return;
+    if (kunoSpeech.error && lastKunoTextRef.current) {
+      // A previous playback attempt failed — this tap is a fresh user
+      // gesture, so replay Kuno's line before listening for the reply.
+      kunoSpeech.speak(lastKunoTextRef.current).then(() => {
+        voiceInput.start((text) => sendMessage({ text }));
+      });
+      return;
+    }
     voiceInput.start((text) => sendMessage({ text }));
   };
+
+  // Hands-free voice mode: speak each new Kuno reply (including the opener,
+  // immediately on page load) with ElevenLabs, then once playback finishes,
+  // automatically start listening for the patient's spoken reply — same as a
+  // real phone call's turn-taking. Sequential, not simultaneous, so the mic
+  // never picks up Kuno's own voice through the speakers.
+  //
+  // Firing this on mount with no click behind it means the very first
+  // playback/mic request can get blocked by the browser's autoplay/gesture
+  // policies — if that happens, kunoSpeech.error/voiceInput.error surface in
+  // the UI and the mic button below still works as a manual retry.
+  useEffect(() => {
+    if (!voiceMode || state !== "chat" || chatBusy) return;
+    const kunoMessage = lastKunoMessage();
+    if (kunoMessage) speakAndListen(kunoMessage);
+    // kunoSpeech/voiceInput/sendMessage are recreated every render (not
+    // memoized) — the lastSpokenIdRef guard inside speakAndListen is what
+    // actually prevents re-triggering, so they're deliberately left out of
+    // the deps list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceMode, state, chatBusy, messages]);
 
   if (state === "handoff") {
     return (
@@ -253,7 +330,15 @@ function CheckinPage() {
   return (
     <main className="min-h-screen bg-kuno-surface px-5 py-8 sm:px-10">
       <div className="mx-auto max-w-2xl">
-        <div className="flex items-center gap-2">
+        <Link
+          href="/"
+          aria-label="Back to dashboard"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-card text-kuno-accent-deep shadow-sm transition hover:bg-kuno-accent/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kuno-accent"
+        >
+          <ArrowLeft size={18} />
+        </Link>
+
+        <div className="mt-3 flex items-center gap-2">
           <Image
             src="/mascot.jpg"
             alt=""
@@ -263,9 +348,22 @@ function CheckinPage() {
             className="h-7 w-7 rounded-full object-cover shadow-sm"
           />
           <p className="flex items-center gap-2 text-sm font-semibold text-kuno-accent-deep">
-            Kuno check-in
+            Kuno
           </p>
         </div>
+
+        <select
+          value={language}
+          onChange={handleLanguageChange}
+          aria-label="Language"
+          className="mt-2 rounded-full bg-card px-3 py-1.5 text-xs font-semibold text-kuno-accent-deep shadow-sm focus:outline-none focus:ring-2 focus:ring-kuno-accent"
+        >
+          {CHECKIN_LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.label}
+            </option>
+          ))}
+        </select>
 
         <div className="mt-4 flex flex-col gap-3">
           {displayTurns.map((turn) => (
@@ -335,7 +433,7 @@ function CheckinPage() {
                 <button
                   type="button"
                   onClick={handleMicToggle}
-                  disabled={chatBusy}
+                  disabled={chatBusy || kunoSpeech.isSpeaking}
                   aria-pressed={voiceInput.isListening}
                   aria-label={voiceInput.isListening ? "Stop listening" : "Start speaking"}
                   className={`flex h-14 w-14 items-center justify-center rounded-full text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${
@@ -347,13 +445,20 @@ function CheckinPage() {
                   {voiceInput.isListening ? <MicOff size={22} /> : <Mic size={22} />}
                 </button>
                 <p className="text-sm font-semibold text-kuno-accent-deep">
-                  {voiceInput.isListening ? "Listening…" : "Tap to speak"}
+                  {kunoSpeech.isSpeaking
+                    ? "Kuno is speaking…"
+                    : voiceInput.isListening
+                      ? "Listening…"
+                      : "Tap to speak"}
                 </p>
                 {voiceInput.interimText && (
                   <p className="text-sm italic text-ink-subtle">{voiceInput.interimText}</p>
                 )}
                 {voiceInput.error && (
                   <p className="text-sm font-semibold text-rose-strong">{voiceInput.error}</p>
+                )}
+                {kunoSpeech.error && (
+                  <p className="text-sm font-semibold text-rose-strong">{kunoSpeech.error}</p>
                 )}
               </>
             ) : (
