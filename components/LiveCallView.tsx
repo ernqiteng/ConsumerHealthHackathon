@@ -6,7 +6,7 @@ import { MOCK_CALL_SCRIPT } from "@/lib/mock/call-script";
 import TranscriptBubble from "@/components/TranscriptBubble";
 import { parseTranscriptLine, type TranscriptTurn } from "@/lib/transcript";
 
-// Same mock gate as AttentionCard.tsx — see p2&3.md Phase 0.
+// Same mock gate as app/checkin/page.tsx — see p2&3.md Phase 0.
 const MOCK_MODE = process.env.NEXT_PUBLIC_MOCK_SCREENS === "1";
 
 type ActionRow = {
