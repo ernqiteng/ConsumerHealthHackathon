@@ -1,62 +1,37 @@
-# Kuno — backend verification + what's left
+# Kuno — what's left
 
-Full backend verification pass run just now (no phone calls placed, no ElevenLabs credits used). Previous todo archived at `docs/todo-2026-07-26.md`.
-
----
-
-## Backend verification — everything checked, all green
-
-| Piece | How it was verified | Result |
-|---|---|---|
-| TypeScript + production build | `tsc --noEmit` + `next build` | ✅ clean |
-| Supabase connectivity + all 7 tables | `test-supabase-connection` | ✅ all tables OK |
-| Notice scan (missed-dose detection) | `test-notice` — real Haiku call | ✅ PASS, correctly ignores fully-taken meds |
-| Confirm/summarize pipeline | `test-confirm` — real Haiku + DB write-back | ✅ ALL PASS |
-| Flow 2 (flare → escalation) | `test-flow2` — same engine functions as Flow 1 | ✅ ALL PASS |
-| Guardrail helpers | `test-guardrail-helpers` | ✅ PASS |
-| Red-team (5 adversarial inputs) | `test-guardrails` — real Sonnet calls | ✅ ALL PASS (re-run after the demo-pace prompt change) |
-| Demo-pace check-in | `test-checkin-directness` — all 4 barrier categories | ✅ classify on FIRST message, replies 67–159 chars, handoff intact |
-| `/api/patient`, `/api/pacing-week`, `/api/pacing-window` | real requests against dev server | ✅ real seeded data back |
-| `/api/act` validation paths | real requests (success path not triggered — it rings the phone) | ✅ 400/404 correct |
-| `/api/actions/[id]` | real request, 404 path | ✅ |
-| Webhook signature verification | `test-webhook-signature` — 5 cases incl. tampered body, multi-v0 | ✅ ALL PASS |
-| Webhook business logic | `test-webhook` — real ElevenLabs fetch + Haiku + DB write | ✅ ALL PASS |
-| Notice cron | direct `cron.job` / `job_run_details` query | ✅ active, 60/60 successful runs in the last hour |
-| Live ElevenLabs agent config | direct API fetch | ✅ Claude-sonnet-5, `first_message: {{opening}}`, brief variables wired into prompt, placeholder defaults set |
-| Post-call webhook linkage | `GET /v1/convai/settings` | ✅ linked (`post_call_webhook_id` set) |
-
-**Call-placing scripts deliberately not run** (`smoke-call`, `test-act`, `test-engine`) — the call path was already proven by the two full Phase 5 live runs; re-running them only burns credits and rings the phone.
+Updated after wiring multilingual check-in and running the full `calls.md` scripted test — a real Yoruba check-in followed by a real receptionist call. Previous todo archived at `docs/todo-2026-07-26.md`.
 
 ---
 
-## Live transcript streaming to the UI — implemented, needs one real call to confirm
+## This session's real test call — matched calls.md exactly
 
-Finding from the verification pass: transcripts did NOT stream mid-call — `/api/actions/[id]` only returned the transcript after completion, so `LiveCallView` showed "Waiting for the call to finish…" the whole time.
+Ran the whole story for real: dashboard → Yoruba check-in (patient's actual line from `calls.md`) → access barrier classified → real call to the receptionist. Transcript, word for word:
 
-**Now implemented (this commit):** while the action is still `calling`, the poll response carries `live_transcript` — ElevenLabs' partial transcript so far — and `LiveCallView` renders it as a growing panel ("Live transcript updating…"), refreshing every 2.5s. Typechecks and builds clean; degrades gracefully (empty until the call connects).
+- Kuno introduced itself correctly, asked for reception.
+- Receptionist asked for name + DOB → Kuno said **"Amara Chen, date of birth 14th of March, 1994"** — exact match to the script, sourced from real DB data via a dedicated dynamic variable, not paraphrased by Claude.
+- Correctly named hydroxychloroquine when asked.
+- Receptionist offered **Wednesday 11am** → Kuno called `check_pacing_window` live, found it protected, declined, asked for the next date.
+- Receptionist offered **Thursday 2:15pm** → checked again, found it open, accepted and confirmed.
+- Confirmation Trail showed the real transcript and an accurate summary within seconds of the call ending.
 
-**⚠️ Deliberately unverified:** confirming ElevenLabs actually populates the transcript array *mid-call* (not just after processing) requires placing one real call. Do this check during the Phase 6 rehearsal — watch the dashboard while the call is live. If the panel stays empty until the call ends, ElevenLabs doesn't expose partial transcripts on this endpoint and the panel needs a "call in progress" fallback message instead — a 5-minute change either way.
+This is dynamic, not hardcoded — the pacing tool made real API calls against real data; a different protected day would have produced a different (still correct) negotiation.
 
----
-
-## Multilingual check-in — YES, quickly possible (receptionist call untouched)
-
-The patient-facing check-in runs entirely on Claude, which is natively multilingual — no new API keys, no ElevenLabs changes, zero contact with the receptionist-call path (`draftCallBrief`/`runAction`/agent config are separate code).
-
-Implementation plan (~1 hour incl. tests):
-1. **UI:** small language selector on the dashboard (e.g. English / Español / Français / 中文 / Polski — pick what the demo needs), stored in React state next to `patientContext`.
-2. **Wire-through:** add `language` to the `useChat` transport body in `AttentionCard` (same mechanism `patientId` already uses).
-3. **Server:** in `/api/checkin`, when `language && language !== "en"`, append one system line: *"Respond only in {language}. Keep the same tone, brevity, and rules."* Tool calls (`classify_barrier`/`handoff_to_juno`) are language-independent — barrier enums and the UI transitions keep working regardless of input language.
-4. **Static UI labels** (buttons, headers) can stay English for the hackathon, or translate the 3 quick-reply buttons per selected language if time allows.
-5. **Test without calls:** extend `test-checkin-directness.ts` with 2–3 non-English cases (e.g. Spanish "no pude conseguir mi receta" → `access` first-message) + re-run red-team once with a non-English distress message to confirm handoff still fires.
-
-Explicitly out of scope: the receptionist call stays English exactly as-is — it was verified perfect in the Phase 5 runs and nothing in this plan touches it.
+**Two real bugs found by this call and fixed:**
+1. `formatTranscript` rendered tool-call-only turns (ElevenLabs' `message: null`) as literal `"Kuno: null"` lines — filtered out now.
+2. **Live transcript streaming — confirmed NOT to work mid-call.** The `live_transcript` panel stayed empty for the entire ~135s of live conversation; ElevenLabs doesn't populate the transcript until the call is fully done, not incrementally. `LiveCallView`'s messaging was overclaiming ("Live transcript updating…") — now says "the transcript will appear here once it's finished," which is what actually happens. The render path for a live transcript is still in place in case ElevenLabs changes this later, but don't expect it to show anything during a real call today.
 
 ---
 
-## Everything else left (unchanged from before)
+## Multilingual check-in — done (receptionist call untouched)
 
-1. **Merge `ayo` → `main` + redeploy** — the deployed Vercel app still runs pre-Phase-1 code; the registered webhook points at it (its old `confirmAction` lacks the race guard), and visitors see the mock dashboard. Merge when the team's ready, hit the deploy hook, confirm `ELEVENLABS_WEBHOOK_SECRET` is in Vercel's env vars.
-2. **Attach `check_pacing_window` tool to the live agent** — still `tool_ids: []` (confirmed again just now). Schema already probe-verified; needs creating against the deployed URL + one test call asking "could we do Thursday instead?".
-3. **Phase 6 rehearsal** — record the cleanest run (screen + audio) as the backup clip; verify the live-transcript panel during it (see above); confirm the browser test widget still works as Fallback 2.
-4. **Demo-morning housekeeping** — `npm run reseed` (note: run it after midnight UTC or the pacing week can be offset by a day — seen once in testing), cron re-fires the notice within a minute.
+Yorùbá is the current default (switchable in the header dropdown; add Chinese or anything else to `lib/languages.ts`'s three lists — openers, quick replies, UI strings). `/api/checkin` adds one conditional instruction for non-English: reply only in that language, same rules, but keep tool-call evidence in English for internal review. Verified Claude-only (`scripts/test-checkin-multilingual.ts`) for both Yoruba and Chinese, then confirmed live in the real test call above.
+
+---
+
+## Everything else left
+
+1. **Merge `ayo` → `main` + redeploy.** The deployed Vercel app is now several commits behind — it doesn't have the multilingual check-in, the DOB/pacing-tool work, the confirmation-trail race-condition fix, or the `null`-transcript fix. The registered post-call webhook also still points at this stale deployment. Merge when the team's ready, hit the deploy hook, confirm `ELEVENLABS_WEBHOOK_SECRET` is set in Vercel.
+2. **Rehearsal recording.** Everything technical is proven — this session's test call was effectively a full rehearsal already. Left: do it once more deliberately with screen + audio recording running, as the backup clip.
+3. **Demo-morning housekeeping** — `npm run reseed` (run it after midnight UTC or the pacing week can shift by a day — seen once in testing), cron re-fires the notice within a minute. Both providers still point at the same demo number.
+4. **Decide on demo language** — Yorùbá is wired and proven; flip the header dropdown to Chinese (or add another language to `lib/languages.ts`) whenever that decision is made, no code changes needed beyond adding translated strings if it's a language not yet in the file.
