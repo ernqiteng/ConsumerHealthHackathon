@@ -10,10 +10,10 @@ export function languageLabel(code: string): string | null {
   return CHECKIN_LANGUAGES.find((l) => l.code === code)?.label ?? null;
 }
 
-// Kuno's opener is seeded (not generated) for an instant notice→chat
-// transition — see AttentionCard. Translated per language so the very first
-// line the patient sees isn't stuck in English while everything after it
-// streams in their chosen language.
+// Kuno's opener is seeded (not generated) for an instant page-load — see
+// app/checkin/page.tsx. Translated per language so the very first line the
+// patient sees isn't stuck in English while everything after it streams in
+// their chosen language.
 const CHECKIN_OPENERS: Record<string, string> = {
   en: "I noticed a few missed evening doses recently — no judgment. What got in the way?",
   yo: "Mo ṣàkíyèsí pé o ti ṣáìmu oògùn àṣálẹ́ rẹ ní àwọn ọjọ́ tó ṣẹ̀ṣẹ̀ kọjá — kò sí ẹ̀bi kankan. Kí ni ó ṣẹlẹ̀?",

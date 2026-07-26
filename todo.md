@@ -51,6 +51,22 @@ that came before it.
   (the mic button had no accessible name). **Not yet verified with a real
   microphone** — headless testing confirmed the UI/routing/fallback logic,
   but actual speech recognition needs a real browser + mic to try.
+- **Screen 1 rebuilt** to match `docs/ui-brief-v2.md`'s Juno-style Home:
+  `ForestIllustration`, `GamificationRow` (decorative — trophy/streak/tasks/
+  gift/gear, none functional, matches the real Juno app), `KunoNoticeBar`
+  (Kuno's amber entry point, reuses `/checkin` and the `kuno-accent` tokens),
+  `TodaysPlanCard` (the pacing week folded inline, shows the protected rest
+  day and — once Kuno books something — the new booking next to it, the
+  demo's closing beat), `BottomNav` (5-tab illusion, only Home routes
+  anywhere). Replaces `PatientHeader`/`PacingStrip`/`ConfirmationTrail`/the
+  old `AttentionCard` notice-card. Reviewed for integration and found two
+  real bugs, both fixed and verified against the live database: (1) the
+  opening state was completely broken on a fresh reseed — a plain
+  `actions.length > 0` check didn't distinguish Juno's raw "proposed" flag
+  from Kuno having actually acted, so the notice bar never showed and the
+  update badge showed immediately; (2) the "Booked by Kuno" pill in
+  `TodaysPlanCard` excluded `status === "completed"`, so it vanished at the
+  exact moment a real call finished instead of persisting as the payoff.
 
 ---
 
@@ -68,7 +84,7 @@ transcript view against genuine ElevenLabs data (only mock-verified so far).
 ### 2. Delete the mock path once #1 passes
 `lib/mock/checkin-script.ts`, `lib/mock/call-script.ts`,
 `NEXT_PUBLIC_MOCK_SCREENS`, and the `MOCK_MODE` branches in
-`AttentionCard.tsx` / `app/checkin/page.tsx` / `components/LiveCallView.tsx` /
+`app/checkin/page.tsx` / `components/LiveCallView.tsx` /
 `app/call/[actionId]/page.tsx` were deliberately kept in place *specifically*
 because #1 was blocking real verification. Remove them once a real call
 confirms the new design — don't ship demo day with a dead mock branch in
@@ -76,19 +92,23 @@ the code.
 
 ### 3. Merge `ayo` → `main` and redeploy
 Still outstanding from before this UI work started, and now even more true —
-`main` currently runs the pre-screens-2/3 build. `main` stays untouched until
-you say otherwise.
+`main` currently runs the pre-screens-2/3 (and pre-screen-1-rebuild) build.
+`main` stays untouched until you say otherwise.
 
-### 4. Screen 1 (dashboard) — not started
-`docs/ui-brief-v2.md` describes a full rebuild of screen 1 (Juno-style
-feature grid — pattern detection / energy pacing calendar / symptom tracking
-/ appointment PDFs — plus an **updated end-state**: the pacing calendar
-showing the new booking around the protected day, with a notification badge
-marking that something changed while the patient wasn't watching). The
-"Talk with Kuno" entry bar itself now exists (see Done, above), but the rest
-of screen 1 is still the earlier `PatientHeader`/`PacingStrip`/
-`ConfirmationTrail` build, functional but not the brief's visual spec, and it
-has no "updated state" at all yet.
+### 4. Screen 1 follow-ups
+Mostly done now (see Done, above). Two things noticed, not addressed:
+- **No language switcher.** The old `PatientHeader`'s dropdown (switch to
+  English/Yoruba) has no replacement — `language` is hardcoded to `"zh"` with
+  no setter used anywhere. Might be intentional for a fixed-language demo,
+  but there's currently no UI way to test/demo other languages without
+  editing the URL directly.
+- **No persistent action history on the dashboard.** `ConfirmationTrail.tsx`
+  (the old "every action is visible, reviewable, and confirmed" list) was
+  deleted rather than restyled — reasonable, since it isn't part of
+  `docs/ui-brief-v2.md`'s screen-1 spec, and the detailed "exactly what was
+  said" review still exists on `/call/[actionId]` right after each call. But
+  there's no way to re-open a *past* call's full transcript from the
+  dashboard once you've navigated away from it.
 
 ### 5. Verify voice input with a real microphone
 The UI, routing, and text-input fallback are all confirmed working; actual
