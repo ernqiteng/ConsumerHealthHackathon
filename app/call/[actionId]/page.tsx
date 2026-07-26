@@ -107,17 +107,15 @@ export default function CallPage() {
 
   return (
     <main className="min-h-screen bg-kuno-surface px-5 py-8 sm:px-10">
-      <div className="mx-auto max-w-2xl">
-        <LiveCallView
-          actionId={params.actionId}
-          providerName={providerName}
-          onRetry={handleRetry}
-          onComplete={({ summary }) => {
-            setCallSummary(summary);
-            setCompleted(true);
-          }}
-        />
-      </div>
+      <LiveCallView
+        actionId={params.actionId}
+        providerName={providerName}
+        onRetry={handleRetry}
+        onComplete={({ summary }) => {
+          setCallSummary(summary);
+          setCompleted(true);
+        }}
+      />
     </main>
   );
 }

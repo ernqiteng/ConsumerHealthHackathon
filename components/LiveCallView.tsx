@@ -44,6 +44,7 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
   const [liveTranscript, setLiveTranscript] = useState<string[]>([]);
   const [mockTurnIndex, setMockTurnIndex] = useState(0);
   const completedRef = useRef(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (outcome !== "live") return;
@@ -137,6 +138,21 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
   const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
   const remainingSeconds = String(seconds % 60).padStart(2, "0");
 
+  const displayTranscript: TranscriptTurn[] = MOCK_MODE
+    ? MOCK_CALL_SCRIPT.slice(0, mockTurnIndex).map((turn) => ({
+        speaker: turn.speaker === "kuno" ? "kuno" : "other",
+        text: turn.text,
+        pacingHighlight: turn.pacingHighlight,
+      }))
+    : liveTranscript.map(parseTranscriptLine);
+
+  // Follows the transcript as it grows, same as the check-in page's natural
+  // page-scroll — no boxed-in scroll panel to fight with. Must run
+  // unconditionally (above the outcome early-returns below) — Rules of Hooks.
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [displayTranscript.length]);
+
   if (outcome === "failed") {
     return (
       <section className="rounded-3xl bg-peach p-6 shadow-sm">
@@ -185,14 +201,6 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
     );
   }
 
-  const displayTranscript: TranscriptTurn[] = MOCK_MODE
-    ? MOCK_CALL_SCRIPT.slice(0, mockTurnIndex).map((turn) => ({
-        speaker: turn.speaker === "kuno" ? "kuno" : "other",
-        text: turn.text,
-        pacingHighlight: turn.pacingHighlight,
-      }))
-    : liveTranscript.map(parseTranscriptLine);
-
   return (
     <section className="rounded-3xl bg-kuno-surface p-6 shadow-sm">
       <div className="flex items-start justify-between gap-4">
@@ -223,7 +231,7 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
       )}
 
       {displayTranscript.length > 0 && (
-        <div className="mt-5 max-h-56 space-y-2 overflow-y-auto rounded-2xl bg-card p-4 shadow-sm">
+        <div className="mt-5 flex flex-col gap-3">
           {displayTranscript.map((turn, index) => (
             <TranscriptBubble
               key={index}
@@ -238,6 +246,7 @@ export default function LiveCallView({ actionId, providerName, onComplete, onRet
               )}
             </TranscriptBubble>
           ))}
+          <div ref={bottomRef} />
         </div>
       )}
 
