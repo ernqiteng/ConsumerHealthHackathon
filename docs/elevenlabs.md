@@ -163,6 +163,23 @@ If it doesn't reach `status: "done"` with a populated transcript, check the Twil
 
 ## 8. Background — why the config looks like this (context, not steps)
 
-- The agent's LLM (`gemini-2.5-flash` on our account) is separate from our own Claude usage. Claude only does **pre-call** reasoning — check-in conversation (`claude-sonnet-5`), missed-dose detection (`claude-haiku-4-5`), call-brief drafting (`claude-sonnet-5`), and post-call summarization (`claude-haiku-4-5`). The ElevenLabs agent's own conversational layer handles the live call using whichever model ElevenLabs runs internally — that's a deliberate design split, not a gap, but worth stating plainly if a friend's account asks "why isn't this all Claude?"
+- The agent's LLM (`gemini-2.5-flash` account default, since changed — see Section 9) is separate from our own Claude usage. Claude only does **pre-call** reasoning — check-in conversation (`claude-sonnet-5`), missed-dose detection (`claude-haiku-4-5`), call-brief drafting (`claude-sonnet-5`), and post-call summarization (`claude-haiku-4-5`). The ElevenLabs agent's own conversational layer handles the live call using whichever model the agent is configured with — that's a deliberate design split, not a gap, but worth stating plainly if a friend's account asks "why isn't this all Claude?"
 - The `first_message`/prompt dynamic-variable wiring (Section 2 step 4, Section 4) exists because of a real bug: the brief Claude drafts (`opening`, `request`, `patient_context`, `urgency_wording`, `boundaries`) is sent via `conversation_initiation_client_data.dynamic_variables` on every outbound call (see `runAction` in `lib/engine/act.ts`), but until the agent prompt explicitly referenced those variables, the entire drafted brief was silently unused.
 - Full narrative of every bug found while building this (useful if the new account behaves differently) is in [`docs/ai.md`](ai.md), Steps 2–5 (initial setup) and Steps 16–17 (tool + webhook). [`docs/tasks-ai-voice.md`](tasks-ai-voice.md) has the original task breakdown and fixed decisions.
+
+---
+
+## 9. LLM tuning for the live call
+
+The agent's LLM tab (Dashboard → Agents → Kuno → **LLM**) controls the model that runs the actual live conversation — separate from our own Claude usage described in Section 8. Current settings on our account, verified via `GET /v1/convai/agents/{agent_id}`:
+
+| Setting | Value | Why |
+|---|---|---|
+| **LLM** | `claude-haiku-4-5` | Switched from the account default (`gemini-2.5-flash`). Fast enough for live phone turn-taking, and sharper than Flash at sticking to the boundary/urgency rules in the system prompt. |
+| **Temperature** | `0.2` | Low, not `0.0` — the call has hard constraints (relay urgency verbatim, confirm the outcome precisely) so it needs to stay disciplined, but `0.0` reads as stilted/repetitive across calls. |
+| **Backup LLM** | Default | Left as-is. If Claude Haiku has an outage mid-call, this falls back rather than dropping the call silently. |
+| **Limit token usage** | `-1` (unlimited) | Left as-is — not capped. |
+| **Store reasoning summary** | Off | Left as-is — adds latency for no benefit on this model/use case. |
+| **Soft timeout** | Disabled | Left as-is — no filler phrase is played if the LLM or a tool call (e.g. `check_pacing_window`) is slow to respond. |
+
+**Same "dashboard save doesn't always stick" gotcha as Section 4** — when re-verifying on a new account, don't trust the UI after clicking through the LLM tab; re-fetch `GET /v1/convai/agents/{agent_id}` and check `conversation_config.agent.prompt.llm` / `.temperature` actually changed. We hit this live: the first check after saving in the dashboard still showed the old `gemini-2.5-flash` / `temperature: 0.0` values, and only a second fetch (after clicking Save again) showed the update.
