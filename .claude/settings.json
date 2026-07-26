@@ -61,7 +61,15 @@
       "Bash(node /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/screen1-full-check.mjs)",
       "Bash(node /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/screen1-recheck.mjs)",
       "Bash(node /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/screen1-e2e-check.mjs)",
-      "Bash(node /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/nomock-verify.mjs)"
+      "Bash(node /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/nomock-verify.mjs)",
+      "Bash(node /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/live-transcript-verify.mjs)",
+      "Bash(node /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/live-transcript-verify2.mjs)",
+      "Bash(ngrok version *)",
+      "Bash(node attach-stream.mjs)",
+      "Bash(break)",
+      "WebFetch(domain:developers.deepgram.com)",
+      "Bash(node /private/tmp/claude-502/-Users-Ayomide-ConsumerHealthHackathon/2fbea7db-c7c4-473d-b845-2ee2d69d9541/scratchpad/phase4-live-ui-check.mjs)",
+      "Bash(chmod +x /Users/Ayomide/ConsumerHealthHackathon/relay/start-with-tunnel.sh)"
     ]
   }
 }
