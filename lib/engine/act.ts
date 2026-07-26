@@ -6,6 +6,15 @@ import type { ActionType } from "../types";
 
 const client = new Anthropic();
 
+// "1994-03-14" -> "14 March 1994" — how a person actually says a date of
+// birth out loud, not the raw ISO string Supabase stores.
+function formatDateOfBirth(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
 export async function pickScheduleDate(
   patientId: string,
 ): Promise<{ scheduledFor: string; rescheduledFrom: string | null }> {
@@ -27,6 +36,7 @@ export async function pickScheduleDate(
 
 export async function draftCallBrief(input: {
   patientName: string;
+  dateOfBirth?: string;
   medication?: string;
   requestKind: "prescription_authorisation" | "appointment_booking";
   urgencySignal?: "routine" | "soon" | "urgent";
@@ -62,6 +72,9 @@ export async function draftCallBrief(input: {
         content: [
           `The caller's name is Kuno — the opening must introduce it as "Kuno", never "Juno" (Juno is a separate product the patient uses; the two are easy to confuse).`,
           `Patient: ${input.patientName}`,
+          input.dateOfBirth
+            ? `Patient's date of birth: ${input.dateOfBirth}. patient_context must include the patient's full name and date of birth clearly, since UK receptionists routinely verify identity with both before discussing anything.`
+            : null,
           input.medication ? `Medication: ${input.medication}` : null,
           `Call goal: ${
             input.requestKind === "prescription_authorisation"
@@ -105,6 +118,11 @@ export async function runAction(opts: {
   providerPhone: string;
   brief: Record<string, string>;
 }) {
+  const { data: patient } = await supabaseAdmin
+    .from("patients")
+    .select("name, date_of_birth")
+    .eq("id", opts.patientId)
+    .single();
   assertLogisticsOnly({ type: opts.type });
 
   const { scheduledFor, rescheduledFrom } = await pickScheduleDate(opts.patientId);
@@ -133,6 +151,14 @@ export async function runAction(opts: {
       patient_context: opts.brief.patient_context,
       urgency_wording: opts.brief.urgency_wording,
       boundaries: opts.brief.boundaries,
+      // Raw, exact facts — not routed through Claude's drafted prose, so an
+      // identity check ("what's the DOB?") gets a precise answer rather than
+      // however patient_context happened to phrase it. patient_id is used by
+      // the check_pacing_window tool's URL ({{patient_id}}), invisible to the
+      // agent as a value it has to remember or copy correctly.
+      patient_id: opts.patientId,
+      patient_name: patient?.name ?? "",
+      date_of_birth: formatDateOfBirth(patient?.date_of_birth),
     },
   });
 
