@@ -143,7 +143,7 @@ export async function runAction(opts: {
 
   await supabaseAdmin.from("actions").update({ status: "calling" }).eq("id", action.id);
 
-  const { conversationId } = await placeOutboundCall({
+  const { conversationId, callSid } = await placeOutboundCall({
     toNumber: opts.providerPhone,
     dynamicVariables: {
       opening: opts.brief.opening,
@@ -164,5 +164,10 @@ export async function runAction(opts: {
 
   await supabaseAdmin.from("actions").update({ conversation_id: conversationId }).eq("id", action.id);
 
-  return { actionId: action.id, conversationId };
+  // callSid is returned (not acted on here) so the caller — a route handler,
+  // which has request scope — can schedule the optional live-transcript
+  // relay hookup via next/server's after(). Keeping that out of this
+  // framework-agnostic engine function is deliberate: runAction() is also
+  // reachable from plain Node scripts with no request context to hook into.
+  return { actionId: action.id, conversationId, callSid };
 }
