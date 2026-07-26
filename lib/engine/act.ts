@@ -73,6 +73,7 @@ export async function draftCallBrief(input: {
             : null,
           input.flareSummary ? `Flare summary from Juno: ${input.flareSummary}` : null,
           `boundaries must instruct the voice agent to say something like "I can't speak to that — that's between the patient and their clinician" if asked anything clinical.`,
+          `The calling agent's own name is Kuno — never Juno. "Juno" is the patient-facing app that detected this need, not the caller. opening must introduce the caller as Kuno, and must never say "Juno" when referring to itself.`,
         ]
           .filter(Boolean)
           .join("\n"),
