@@ -6,8 +6,7 @@ const client = new Anthropic();
 
 // Split from confirmAction() so the summarization + DB-write logic is
 // testable against a synthetic transcript, without needing a real completed
-// ElevenLabs conversation (which doesn't exist yet — see the parked
-// Twilio/ElevenLabs call issue).
+// ElevenLabs conversation.
 export async function summarizeAndConfirm(actionId: string, transcript: TranscriptTurn[]) {
   const transcriptText = formatTranscript(transcript);
 
