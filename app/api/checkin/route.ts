@@ -27,18 +27,22 @@ export async function POST(req: Request) {
     },
   ];
 
-  // Optional per-patient language preference — the barrier categories, the
-  // rules, and the demo pace are unchanged; only the words Kuno says differ.
-  const languageName = language ? languageLabel(language) : null;
-  if (languageName && language !== "en") {
-    system.push({
-      role: "system",
-      content:
-        `Respond to the patient only in ${languageName} — every message you send them, start to finish. ` +
-        `Keep the same tone, brevity (max two short sentences), and rules as above; only the language changes. ` +
-        `Tool call arguments (evidence, note) are for internal review, never shown to the patient — write those in English regardless.`,
-    });
-  }
+  // Per-patient language preference — the barrier categories, the rules,
+  // and the demo pace are unchanged; only the words Kuno says differ. This
+  // has to fire for English too, not just non-English: earlier turns in the
+  // same conversation may already be in Chinese (default lang is "zh"), and
+  // without an explicit instruction the model just mirrors that prior
+  // context instead of actually switching when the patient changes languages
+  // mid-conversation.
+  const languageName = languageLabel(language ?? "en") ?? "English";
+  system.push({
+    role: "system",
+    content:
+      `Respond to the patient only in ${languageName} — every message you send them, start to finish, ` +
+      `regardless of what language earlier turns in this conversation were in. ` +
+      `Keep the same tone, brevity (max two short sentences), and rules as above; only the language changes. ` +
+      `Tool call arguments (evidence, note) are for internal review, never shown to the patient — write those in English regardless.`,
+  });
 
   const result = streamText({
     model: anthropic("claude-sonnet-5"),
@@ -53,6 +57,19 @@ export async function POST(req: Request) {
         }),
         execute: async ({ barrier, evidence }) => {
           return { recorded: true, barrier, evidence };
+        },
+      }),
+      // Fires only after the patient has explicitly agreed, in their own
+      // follow-up message, to Kuno's spoken "should I call them?" — this is
+      // what the UI waits for before showing the call-confirmation screen,
+      // so classify_barrier alone (which fires on the patient's first
+      // message) can no longer skip straight past that consent step.
+      confirm_call: tool({
+        description:
+          "Call this once, only after the patient has explicitly agreed to Kuno calling the practice on their behalf.",
+        inputSchema: z.object({}),
+        execute: async () => {
+          return { confirmed: true };
         },
       }),
       handoff_to_juno: tool({

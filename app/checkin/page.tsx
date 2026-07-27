@@ -112,8 +112,12 @@ function CheckinPage() {
     );
   }, [language, setMessages]);
 
-  // Transition out of the chat when the engine's tools fire: classify_barrier
-  // with an access barrier → offer the call; handoff_to_juno → step back.
+  // Transition out of the chat when the engine's tools fire: confirm_call
+  // (only reached once the patient has actually agreed, in the chat, to
+  // Kuno calling on their behalf — see checkin-prompt.ts) → offer the call;
+  // handoff_to_juno → step back. classify_barrier alone no longer jumps
+  // here — it fires on the patient's very first message, before Kuno's
+  // ever asked for consent.
   useEffect(() => {
     for (const message of messages) {
       if (message.role !== "assistant") continue;
@@ -124,12 +128,9 @@ function CheckinPage() {
           setState("handoff");
           return;
         }
-        if (toolName === "classify_barrier") {
-          const barrier = (part.output as { barrier?: string } | undefined)?.barrier;
-          if (barrier === "access") {
-            setState("access");
-            return;
-          }
+        if (toolName === "confirm_call") {
+          setState("access");
+          return;
         }
       }
     }
