@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Fredoka, IBM_Plex_Mono } from "next/font/google";
+import { Wifi, BatteryFull, SignalHigh } from "lucide-react";
 import AccessibilityPanel from "@/components/AccessibilityPanel";
 import "./globals.css";
 
@@ -68,8 +69,32 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: COLOR_INTENSITY_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
-        <div className="app-shell flex flex-1 flex-col">{children}</div>
-        <AccessibilityPanel />
+        <div className="phone-stage">
+          <div className="phone-frame">
+            {/* Side buttons — pseudo-realism only, purely decorative */}
+            <div className="phone-button phone-button-mute" aria-hidden="true" />
+            <div className="phone-button phone-button-volume-up" aria-hidden="true" />
+            <div className="phone-button phone-button-volume-down" aria-hidden="true" />
+            <div className="phone-button phone-button-power" aria-hidden="true" />
+
+            <div className="phone-screen">
+              <div className="phone-status-bar" aria-hidden="true">
+                <span>9:41</span>
+                <div className="phone-dynamic-island" />
+                <span className="phone-status-icons">
+                  <SignalHigh size={14} strokeWidth={2.5} />
+                  <Wifi size={14} strokeWidth={2.5} />
+                  <BatteryFull size={16} strokeWidth={2} />
+                </span>
+              </div>
+              <div className="app-shell flex flex-1 flex-col">
+                {children}
+                <AccessibilityPanel />
+              </div>
+              <div className="phone-home-indicator" aria-hidden="true" />
+            </div>
+          </div>
+        </div>
       </body>
     </html>
   );

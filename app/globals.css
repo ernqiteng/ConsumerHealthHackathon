@@ -139,7 +139,168 @@ body {
   font-family: var(--font-sans), ui-rounded, "Nunito", system-ui, sans-serif;
 }
 
+/* Presentation container (docs/ui-brief-v2.md) — a plain neutral backdrop
+   with a centered iPhone-width frame around the real responsive app, so a
+   desktop browser reads as "a phone app" for the demo. Real phones get the
+   app full-bleed (see the max-width override below) — a frame-within-a-frame
+   on an actual handset would look broken, not intentional. */
+.phone-stage {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Radiates outward from dead center (where the phone sits) — a soft
+     brand-tinted glow (Kuno amber/lavender) right behind the frame, fading
+     through a plain light base out to a deeper edge. Reads as a spotlight
+     on the product rather than flat gray, without competing with the phone
+     content itself. */
+  background:
+    radial-gradient(circle at 50% 50%, rgba(201, 125, 30, 0.14), transparent 30%),
+    radial-gradient(circle at 50% 50%, rgba(107, 79, 150, 0.1), transparent 45%),
+    radial-gradient(circle at 50% 50%, #ffffff 0%, #eef0f3 45%, #dcdee4 75%, #c9cbd3 100%);
+  padding: 2.5rem 1rem;
+}
+
+/* Outer bezel — deliberately NOT overflow:hidden, so the side-button
+   pseudo-elements below can poke past its edge like on a real device. Corner
+   radius/clipping lives on .phone-screen instead. */
+.phone-frame {
+  position: relative;
+  width: 393px;
+  max-width: 100%;
+  height: min(852px, calc(100dvh - 5rem));
+  border-radius: 54px;
+  border: 14px solid #101012;
+  background: #101012;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 30px 60px -20px rgba(0, 0, 0, 0.35);
+}
+
+.phone-screen {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 40px;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.phone-button {
+  position: absolute;
+  background: #101012;
+}
+/* Left edge: mute switch + volume rocker */
+.phone-button-mute {
+  left: -3px;
+  top: 108px;
+  width: 3px;
+  height: 22px;
+  border-radius: 2px 0 0 2px;
+}
+.phone-button-volume-up {
+  left: -3px;
+  top: 155px;
+  width: 3px;
+  height: 44px;
+  border-radius: 2px 0 0 2px;
+}
+.phone-button-volume-down {
+  left: -3px;
+  top: 205px;
+  width: 3px;
+  height: 44px;
+  border-radius: 2px 0 0 2px;
+}
+/* Right edge: side/power button */
+.phone-button-power {
+  right: -3px;
+  top: 170px;
+  width: 3px;
+  height: 70px;
+  border-radius: 0 2px 2px 0;
+}
+
+.phone-status-bar {
+  flex-shrink: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  padding: 0 22px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--foreground);
+  background: var(--background);
+}
+
+.phone-status-icons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.phone-dynamic-island {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 96px;
+  height: 24px;
+  border-radius: 14px;
+  background: #101012;
+}
+
+.phone-home-indicator {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 120px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--foreground);
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* Everything inside the frame — the actual scrollable app screen. `filter`
+   (below) also makes this the containing block for `position: fixed`
+   children (the mascot bubble, the accessibility button), so they pin to
+   the phone screen instead of the real browser viewport. */
 .app-shell {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   filter: saturate(var(--color-saturate)) brightness(var(--color-brightness));
   transition: filter 0.15s ease;
+}
+
+@media (max-width: 480px) {
+  .phone-stage {
+    padding: 0;
+    background: var(--background);
+  }
+  .phone-frame {
+    width: 100%;
+    height: 100dvh;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .phone-screen {
+    border-radius: 0;
+  }
+  .phone-button {
+    display: none;
+  }
+  .phone-status-bar,
+  .phone-dynamic-island,
+  .phone-home-indicator {
+    display: none;
+  }
 }
